@@ -204,12 +204,12 @@ global list and no network or file access. The logic is about 260 lines of TypeS
 The package ships four ready-made lists. They are optional. You can also write
 every code yourself.
 
-| List          | Codes | Use it when                                                              |
-| ------------- | ----- | ------------------------------------------------------------------------ |
+| List          | Codes | Use it when                                                                             |
+| ------------- | ----- | --------------------------------------------------------------------------------------- |
 | `corePack`    | 10    | Almost always. Everyday codes for HTTP errors, network drops, timeouts, and bad config. |
-| `aiPack`      | 9     | Your app calls an AI model provider: no key, bad key, out of credits, rate limited. |
-| `bundlePack`  | 5     | Your app downloads and checks a file on the device, such as a model or a data set. |
-| `starterPack` | 18    | Only for the older apps that already use it. New code should use `corePack`. |
+| `aiPack`      | 9     | Your app calls an AI model provider: no key, bad key, out of credits, rate limited.     |
+| `bundlePack`  | 5     | Your app downloads and checks a file on the device, such as a model or a data set.      |
+| `starterPack` | 18    | Only for the older apps that already use it. New code should use `corePack`.            |
 
 `starterPack` is kept frozen for earlier callers; new callers should pick `corePack`, `aiPack`, or `bundlePack`.
 
@@ -242,12 +242,12 @@ throws and tells you to add `corePack` or pick one of your codes as the
 
 ## When to use something else
 
-| If you need | Use |
-| --- | --- |
-| One or two error screens in a small app | A few hand-written messages. This would be overkill. |
-| Only HTTP status to text, in one language | A small `switch (status)` helper |
-| Collecting errors, alerts, and dashboards | An error tracker such as Sentry. It pairs well with this: log the code this package gives you. |
-| One set of error codes shared by your screens, logs, and API responses | `@gainratio/errors` |
+| If you need                                                            | Use                                                                                            |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| One or two error screens in a small app                                | A few hand-written messages. This would be overkill.                                           |
+| Only HTTP status to text, in one language                              | A small `switch (status)` helper                                                               |
+| Collecting errors, alerts, and dashboards                              | An error tracker such as Sentry. It pairs well with this: log the code this package gives you. |
+| One set of error codes shared by your screens, logs, and API responses | `@gainratio/errors`                                                                            |
 
 ## Install
 

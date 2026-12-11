@@ -11,31 +11,27 @@ Fixed). Entries up to 0.2.1 were written by hand.
 
 ## [0.5.0](https://github.com/gainratio/errors/compare/v0.4.0...v0.5.0) (2026-11-10)
 
-
 ### Added
 
-* **locales:** add Hindi locale (locales/hi.json) and enrich npm keywords ([#55](https://github.com/gainratio/errors/issues/55)) ([9b830e6](https://github.com/gainratio/errors/commit/9b830e607c5897afdf69689ee4e525726b99f0dd))
+- **locales:** add Hindi locale (locales/hi.json) and enrich npm keywords ([#55](https://github.com/gainratio/errors/issues/55)) ([9b830e6](https://github.com/gainratio/errors/commit/9b830e607c5897afdf69689ee4e525726b99f0dd))
 
 ## [0.4.0](https://github.com/gainratio/errors/compare/v0.3.1...v0.4.0) (2026-10-25)
 
-
 ### Added
 
-* add problemFor(raw) to preserve the observed HTTP status ([#50](https://github.com/gainratio/errors/issues/50)) ([31ac34d](https://github.com/gainratio/errors/commit/31ac34dbbbd04b77d4d9954425a1472665651a0a))
+- add problemFor(raw) to preserve the observed HTTP status ([#50](https://github.com/gainratio/errors/issues/50)) ([31ac34d](https://github.com/gainratio/errors/commit/31ac34dbbbd04b77d4d9954425a1472665651a0a))
 
 ## [0.3.1](https://github.com/gainratio/errors/compare/v0.3.0...v0.3.1) (2026-10-15)
 
-
 ### Fixed
 
-* a missing namespaced i18nKey falls back to English, not the bare key ([#46](https://github.com/gainratio/errors/issues/46)) ([c0e7dab](https://github.com/gainratio/errors/commit/c0e7dabcff933a1fac0dc14e10f86c158dfe51b8))
+- a missing namespaced i18nKey falls back to English, not the bare key ([#46](https://github.com/gainratio/errors/issues/46)) ([c0e7dab](https://github.com/gainratio/errors/commit/c0e7dabcff933a1fac0dc14e10f86c158dfe51b8))
 
 ## [0.3.0](https://github.com/gainratio/errors/compare/v0.2.1...v0.3.0) (2026-10-15)
 
-
 ### Added
 
-* ship Spanish and Portuguese for every built-in code, and accept i18next's t as-is ([#44](https://github.com/gainratio/errors/issues/44)) ([df35d55](https://github.com/gainratio/errors/commit/df35d55ef7eccb8c07738844fb940c6fd34a41b9))
+- ship Spanish and Portuguese for every built-in code, and accept i18next's t as-is ([#44](https://github.com/gainratio/errors/issues/44)) ([df35d55](https://github.com/gainratio/errors/commit/df35d55ef7eccb8c07738844fb940c6fd34a41b9))
 
 ## [0.2.1] - 2026-10-01
 
