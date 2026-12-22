@@ -30,6 +30,7 @@ const WORKSPACE = fileURLToPath(
 const DEPENDABOT = fileURLToPath(
   new URL("../.github/dependabot.yml", import.meta.url),
 );
+const PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
 const README = fileURLToPath(new URL("../README.md", import.meta.url));
 const GETTING_STARTED = fileURLToPath(
   new URL("../docs/GETTING_STARTED.md", import.meta.url),
@@ -91,6 +92,13 @@ function refsOf({ file, yaml }: Workflow): readonly string[] {
     m[1] === undefined ? [] : [`${file}: ${m[1]}`],
   );
 }
+
+/** Every `uses:` ref, across all workflows, that names a ci repository. */
+const ciRefs = (): readonly string[] =>
+  readWorkflows()
+    .flatMap(refsOf)
+    .map((entry) => entry.split(": ")[1] ?? "")
+    .filter((ref) => /^[^/]+\/ci\//.test(ref));
 
 describe("GitHub Actions supply chain", () => {
   it("finds workflows and refs to scan (guards against a vacuous pass)", () => {
@@ -247,32 +255,23 @@ describe("dependency security audit", () => {
     expect(workspace).not.toMatch(/^minimumReleaseAgeStrict: false$/m);
   });
 
-  it("discovers npm and GitHub Actions updates monthly, majors held out", () => {
-    expect(existsSync(DEPENDABOT)).toBe(true);
-    const config = readFileSync(DEPENDABOT, "utf8");
-    const ecosystems = [
-      ...config.matchAll(/package-ecosystem:\s*([^\s]+)/g),
-    ].map((match) => match[1]);
-    expect(ecosystems).toEqual(["github-actions", "npm"]);
-    expect(config.match(/interval:\s*monthly/g)).toHaveLength(2);
-    expect(config.match(/cooldown:\n\s+default-days: 7\n/g)).toHaveLength(2);
-    // Majors are migrated by hand, never by a Dependabot PR.
-    expect(
-      config.match(
-        /- dependency-name: "\*"\n\s+update-types: \["version-update:semver-major"\]/g,
-      ),
-    ).toHaveLength(2);
+  it("ships no scheduled Dependabot version-update configuration", () => {
+    // Public repos carry Dependabot security updates only. The scheduled
+    // version-update config is intentionally gone, not misconfigured.
+    expect(existsSync(DEPENDABOT)).toBe(false);
   });
 
-  it.each(["gainratio", "hseshadr"])(
-    "never bumps the retired %s/ci catalog pins",
-    (owner) => {
-      // ci's default branch deleted secret-scan.yml; a bump past ci-v3.3.0
-      // breaks CI before any job starts, under either owner of ci.
-      const config = readFileSync(DEPENDABOT, "utf8");
-      expect(config).toContain(`- dependency-name: "${owner}/ci*"`);
-    },
-  );
+  it("leaves no retired ci catalog pin in the remaining workflow and manifest sources", () => {
+    // The old config ignored hseshadr/ci* and gainratio/ci* because a bump past
+    // ci-v3.3.0 breaks CI before any job starts. There is no version-update
+    // config to hold that ignore list now, so the invariant is asserted from
+    // what remains: neither the workflows nor the manifest names a ci pin, so
+    // no updater has a central-ci pin to move.
+    expect(ciRefs()).toEqual([]);
+    expect(readFileSync(PACKAGE, "utf8")).not.toMatch(
+      /(?:hseshadr|gainratio)\/ci\b|@gainratio\/ci\b/,
+    );
+  });
 
   it("documents the install-time supply-chain controls for developers", () => {
     const guide = readFileSync(GETTING_STARTED, "utf8");
