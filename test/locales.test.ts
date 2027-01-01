@@ -156,18 +156,18 @@ describe("the shipped translations in a real i18next", () => {
   it("returns values as plain text, like the English, once escapeValue is off", async () => {
     // describe() returns plain text and the app escapes where it renders. The
     // docs tell you to turn i18next's HTML escaping off; this pins both halves.
-    const value = { field: "a/b <c>" };
+    const value = { field: "a & b <c>" };
     expect(errors.describe("config.missing", value)).toBe(
-      "A required setting is missing: a/b <c>.",
+      "A required setting is missing: a & b <c>.",
     );
     expect(errors.describe("config.missing", value, tFor("es"))).toBe(
-      "Falta un ajuste obligatorio: a/b <c>.",
+      "Falta un ajuste obligatorio: a & b <c>.",
     );
     const escaping = i18next.createInstance();
     await escaping.init({ resources: { es: { translation: load("es") } } });
     expect(
       errors.describe("config.missing", value, escaping.getFixedT("es")),
-    ).toBe("Falta un ajuste obligatorio: a&#x2F;b &lt;c&gt;.");
+    ).toBe("Falta un ajuste obligatorio: a &amp; b &lt;c&gt;.");
   });
 
   it("fills placeholders: config.missing names the setting", () => {

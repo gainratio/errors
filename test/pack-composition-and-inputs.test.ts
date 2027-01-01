@@ -102,7 +102,7 @@ describe("aiPack on its own", () => {
   });
 });
 
-describe("CanonicalError.message is the code, and the README says so", () => {
+describe("CanonicalError.message is the code, and the API guide says so", () => {
   it("keeps .message equal to the code (a stable, searchable log line)", () => {
     const err = defineErrors(corePack).create("config.missing", {
       field: "API_KEY",
@@ -113,10 +113,10 @@ describe("CanonicalError.message is the code, and the README says so", () => {
     );
   });
 
-  it("tells README readers .message is the code and where the sentence is", () => {
-    const readme = readFileSync(join(ROOT, "README.md"), "utf8");
-    expect(readme).toContain("`.message` is the code");
-    expect(readme).toContain("errors.describe(err.code, err.params)");
+  it("tells readers .message is the code and where the sentence is", () => {
+    const guide = readFileSync(join(ROOT, "docs/API.md"), "utf8");
+    expect(guide).toContain("`.message` is the code");
+    expect(guide).toContain("errors.describe(err.code, err.params)");
   });
 });
 

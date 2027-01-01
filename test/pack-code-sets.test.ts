@@ -101,28 +101,28 @@ describe("the exact code set of every pack (the published API surface)", () => {
 
 /**
  * The lists above pin the code names. This pins the other half of the promise:
- * README's pack table advertises a count per pack, and a reader picks a pack off
+ * the API guide's table advertises a count per pack, and a reader picks a pack off
  * that table. If someone adds an 11th code to `corePack` and updates the list
  * above but not the table, the docs start lying. Read the number out of the
- * shipped README rather than restating it, so there is one source for it.
+ * guide rather than restating it, so there is one source for it.
  */
-describe("README's pack table matches what the packs actually ship", () => {
-  const README = readFileSync(
-    fileURLToPath(new URL("../README.md", import.meta.url)),
+describe("the API guide's pack table matches what the packs actually ship", () => {
+  const GUIDE = readFileSync(
+    fileURLToPath(new URL("../docs/API.md", import.meta.url)),
     "utf8",
   );
 
-  /** Pulls N out of README's `| \`corePack\` | 10 | … |` row. */
+  /** Pulls N out of the guide's `| \`corePack\` | 10 | … |` row. */
   const documentedCount = (pack: string): number => {
     const row = new RegExp(`^\\|\\s*\`${pack}\`\\s*\\|\\s*(\\d+)\\s*\\|`, "m");
-    const found = README.match(row);
-    if (!found?.[1]) throw new Error(`no README table row for ${pack}`);
+    const found = GUIDE.match(row);
+    if (!found?.[1]) throw new Error(`no docs/API.md table row for ${pack}`);
     return Number(found[1]);
   };
 
   const packs = { corePack, aiPack, bundlePack, starterPack };
 
-  it("reads the four advertised counts out of the shipped README", () => {
+  it("reads the four advertised counts out of the guide", () => {
     // Guards the parser itself: if the table is reformatted away, the regex
     // would quietly match nothing and every check below would vacuously pass.
     expect([

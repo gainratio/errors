@@ -1,8 +1,10 @@
 # Getting started for developers
 
-From zero to a passing local build and your first change. Every command below
+This page is for people who want to change the library itself. It takes you from
+a fresh clone to a passing build and your first change. Every command below
 was run from a fresh clone on macOS with Node 24.16.0 and pnpm 11.5.0 on
-2026-09-25. The times are what it took there.
+2026-09-25, and the times are from that run. The checks were run again on
+2027-01-01 with Node 24.22.2, and the test counts are from that one.
 
 ## 1. What you need
 
@@ -29,18 +31,21 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  17 passed (17)
-      Tests  237 passed (237)
+ Test Files  23 passed (23)
+      Tests  396 passed | 4 expected fail (400)
 ...
-Statements   : 100% ( 138/138 )
-Branches     : 100% ( 100/100 )
-Functions    : 100% ( 31/31 )
-Lines        : 100% ( 118/118 )
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+-------------------|---------|----------|---------|---------|-------------------
+All files          |     100 |      100 |     100 |     100 |
 ...
 $ tsc -p tsconfig.build.json
 ```
 
-and an exit code of 0. The last step writes the build to `dist/`.
+and an exit code of 0. The counts grow as tests are added. The 4 expected failures
+are the failures the README says it gets wrong, under "What it does not do". If you fix
+one, its test turns red to remind you to update the docs. The last step writes the build
+to `dist/`.
 
 To see the library do something, run the demo (~1.5s). It builds the package
 and runs [`examples/quickstart.mjs`](../examples/quickstart.mjs):
@@ -87,9 +92,9 @@ the same settings.
 | `src/canonical-error.ts` | `CanonicalError`, the error class `create` returns. |
 | `src/types.ts` | All public types. |
 | `src/index.ts` | The public export list. A new export must be added here. |
-| `test/` | One Vitest file per behaviour. `readme.contract.test.ts` checks the README, including that its example output is real. |
-| `examples/` | Runnable scripts. `try.mjs` and `languages.mjs` are the README examples. |
-| `locales/` | Spanish and Portuguese for the built-in codes (data, shipped in the package). |
+| `test/` | One Vitest file per behaviour. `readme.contract.test.ts` checks that the README stays short and that its example output is real. `ai-errors.test.ts` runs the rules in the API guide on errors recorded from the AI libraries. To record them again, follow the note at the top of `fixtures/record-ai-errors.mjs`. |
+| `examples/` | Runnable scripts. `try.mjs` is the README example, `pnpm demo` runs `quickstart.mjs`, and the others are in the API guide. |
+| `locales/` | Spanish, Portuguese, and Hindi for the built-in codes (data, shipped in the package). |
 | `docs/` | [Architecture](ARCHITECTURE.md), the [API guide](API.md), this guide, and the interactive architecture map. |
 | `.github/workflows/` | `ci.yml` (runs `pnpm gate`), `publish.yml` (npm release with provenance), `release-please.yml` (keeps the release PR open, starts `publish.yml` when it merges), `security-audit.yml` (weekly). |
 
