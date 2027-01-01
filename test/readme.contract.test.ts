@@ -1,11 +1,12 @@
-// README contract: the plain-English README, enforced.
+// README contract: a short README in plain English, enforced.
 //
-// The README is written for a developer who has never heard of this package.
-// It drifts the moment nobody checks it: a tagline edited in the README but not
-// in package.json, a section moved, a pasted output that no longer matches the
-// code, internal jargon creeping back in, a link to a file that moved. Keep it
-// dumb on purpose: string and regex checks only, no markdown parser.
-import { existsSync, readFileSync } from "node:fs";
+// The README is for someone who has never heard of this package and gives it a
+// minute. It drifts when nobody checks it: it grows a section at a time, the
+// tagline stops matching package.json, a pasted output goes stale, internal
+// jargon creeps back in, a link dies. The detail lives in docs/, and the
+// examples pasted there are run here too. String and regex checks only, on
+// purpose: no markdown parser.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,22 +18,17 @@ const PKG = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
 };
 
 const TITLE = "# @gainratio/errors";
-const INSTALL_LINE = "**`npm install @gainratio/errors`**";
-const TECH_DOCS = "**Technical docs:**";
-const ARCHITECTURE = "docs/ARCHITECTURE.md";
-const GETTING_STARTED = "docs/GETTING_STARTED.md";
+
+/** Words a reader has to read, code not counted. The rest belongs in docs/. */
+const MAX_PROSE_WORDS = 600;
 
 /** The sections, in the order a reader meets them. */
 const SECTIONS = [
   "## Try it",
-  "## Show errors in the user's language",
-  "## How it works",
+  "## What else it can do",
+  "## When to use it",
   "## What it does not do",
-  "## When to use something else",
-  "## Install",
-  "## Develop",
-  "## More detail",
-  "## License",
+  "## More",
 ];
 
 /**
@@ -63,17 +59,25 @@ const BANNED = [
 
 const at = (needle: string): number => README.indexOf(needle);
 
-/** Text of one `## ` section, up to the next `## ` heading. */
-function section(heading: string): string {
-  const start = at(`${heading}\n`);
-  if (start < 0) throw new Error(`README has no "${heading}" section`);
-  const next = README.indexOf("\n## ", start + heading.length);
-  return README.slice(start, next < 0 ? undefined : next);
+/** Text of one `## ` section of a doc, up to its next `## ` heading. */
+function section(heading: string, doc = README): string {
+  const start = doc.indexOf(`${heading}\n`);
+  if (start < 0) throw new Error(`no "${heading}" section`);
+  const next = doc.indexOf("\n## ", start + heading.length);
+  return doc.slice(start, next < 0 ? undefined : next);
 }
 
 /** README with fenced code blocks and inline code removed. */
 function prose(): string {
   return README.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
+}
+
+/** How many words of the README a person reads: no code, badges, or URLs. */
+function proseWords(): number {
+  const text = README.replace(/^```[\s\S]*?^```/gm, "")
+    .replace(/^\[!\[.*$/gm, "")
+    .replace(/\]\([^)]*\)/g, "]");
+  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 /** Every `](target)` link outside fenced code blocks. */
@@ -105,21 +109,12 @@ describe("README contract", () => {
     expect(PKG.description.length).toBeLessThanOrEqual(140);
   });
 
-  it("puts the one install line, in bold, right under the tagline", () => {
-    const lines = README.split("\n");
-    expect(lines[4]?.startsWith(INSTALL_LINE)).toBe(true);
+  it("is short enough to read in a couple of minutes", () => {
+    expect(proseWords()).toBeLessThanOrEqual(MAX_PROSE_WORDS);
   });
 
   it("keeps at most three badges (CI, license, version)", () => {
     expect(README.split("[![").length - 1).toBeLessThanOrEqual(3);
-  });
-
-  it("links the technical docs, including Getting started, before 'Try it'", () => {
-    const line = README.split("\n").find((l) => l.startsWith(TECH_DOCS));
-    expect(line).toBeDefined();
-    expect(at(TECH_DOCS)).toBeLessThan(at("## Try it\n"));
-    expect(line).toContain(`](${ARCHITECTURE})`);
-    expect(line).toContain(`](${GETTING_STARTED})`);
   });
 
   it("has every section, in the agreed order", () => {
@@ -130,28 +125,23 @@ describe("README contract", () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 
-  it("links Getting started from the Develop section", () => {
-    expect(section("## Develop")).toContain(`](${GETTING_STARTED})`);
-  });
-
   it("says who it is for, the problem, and the honest limits in plain words", () => {
     expect(README).toContain("JavaScript or TypeScript");
-    expect(README).toContain("does not log, retry, or report errors");
     const limits = section("## What it does not do");
-    expect(limits).toContain("escape");
+    expect(limits).toMatch(/does not log, retry,\s+or report errors/);
+    expect(limits).toMatch(/escape/i);
     expect(limits).toContain("Node");
   });
 
-  it("links every technical doc under 'More detail'", () => {
-    const more = section("## More detail");
+  it("links every doc under 'More'", () => {
+    const more = section("## More");
     for (const doc of [
-      ARCHITECTURE,
-      GETTING_STARTED,
       "docs/API.md",
+      "docs/ARCHITECTURE.md",
+      "docs/GETTING_STARTED.md",
       "SECURITY.md",
       "CHANGELOG.md",
-      "CONTRIBUTING.md",
-      "docs/architecture/index.html",
+      "LICENSE",
     ]) {
       expect(more, doc).toContain(`](${doc})`);
     }
@@ -176,21 +166,27 @@ describe("README contract", () => {
   });
 });
 
-/** Each README section that quotes a runnable example and pastes its output. */
-const RUNNABLE: ReadonlyArray<readonly [string, string]> = [
-  ["## Try it", "examples/try.mjs"],
-  ["## Show errors in the user's language", "examples/languages.mjs"],
+/** Each doc section that quotes a runnable example and pastes its output. */
+const RUNNABLE: ReadonlyArray<readonly [string, string, string]> = [
+  ["README.md", "## Try it", "examples/try.mjs"],
+  [
+    "docs/API.md",
+    "## Show errors in the user's language",
+    "examples/languages.mjs",
+  ],
 ];
 
 describe.each(RUNNABLE)(
-  "README '%s' shows real code and its real output",
-  (heading, file) => {
+  "%s '%s' shows real code and its real output",
+  (doc, heading, file) => {
+    const shown = () => section(heading, readFileSync(join(ROOT, doc), "utf8"));
+
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
     it(`quotes ${file} exactly`, () => {
-      const code = fenced(section(heading), "js");
+      const code = fenced(shown(), "js");
       expect(code).toBe(readFileSync(join(ROOT, file), "utf8"));
     });
 
@@ -204,15 +200,26 @@ describe.each(RUNNABLE)(
       // code in this commit.
       const example = pathToFileURL(join(ROOT, file)).href;
       await import(/* @vite-ignore */ example);
-      expect(fenced(section(heading), "text")).toBe(`${printed.join("\n")}\n`);
+      expect(fenced(shown(), "text")).toBe(`${printed.join("\n")}\n`);
     });
   },
 );
 
-describe("README says up front that messages come in the user's language", () => {
-  it("mentions languages and the shipped translations before 'Try it'", () => {
-    const intro = README.slice(0, at("## Try it\n"));
-    expect(intro).toMatch(/user's\s+language/);
-    expect(intro).toMatch(/Spanish,\s+Portuguese,\s+and\s+Hindi/);
+/** Every translation that ships, by the name a reader knows it by. */
+const LANGUAGES = { es: "Spanish", pt: "Portuguese", hi: "Hindi" };
+
+describe("the docs name every language that ships", () => {
+  it("has a name here for each file in locales/", () => {
+    const named = Object.keys(LANGUAGES).map((code) => `${code}.json`);
+    expect(readdirSync(join(ROOT, "locales")).sort()).toEqual(named.sort());
   });
+
+  it.each(["README.md", "docs/API.md", "docs/ARCHITECTURE.md"])(
+    "%s names them all",
+    (doc) => {
+      const text = readFileSync(join(ROOT, doc), "utf8");
+      const missing = Object.values(LANGUAGES).filter((n) => !text.includes(n));
+      expect(missing).toEqual([]);
+    },
+  );
 });

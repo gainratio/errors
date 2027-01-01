@@ -1,7 +1,10 @@
 # API guide
 
-Everything `@gainratio/errors` exports, with examples. For how `classify` decides
-and why, see [Architecture](ARCHITECTURE.md). All examples run against v0.5.0, <!-- x-release-please-version -->
+This page shows how to do each thing the library can do, with code you can copy:
+add your own errors, show messages in another language, send an error from a
+server, or throw one yourself. New here? Try the example in the
+[README](../README.md) first. To see how it picks a code, read
+[Architecture](ARCHITECTURE.md). The examples match v0.5.0, <!-- x-release-please-version -->
 the current version on npm.
 
 ## The smallest loop
@@ -21,6 +24,29 @@ console.log(errors.describe(code)); // "Too many requests. Wait a moment and try
 For the full loop (register, classify, show it in two languages, send it as
 JSON), clone the repo and run `pnpm demo`. It builds the package and runs
 [`examples/quickstart.mjs`](../examples/quickstart.mjs).
+
+## Which list of codes to start from
+
+Four ready-made lists come with the package. In the code they are called packs.
+You can use one, combine several, or write every code yourself.
+
+| List          | Codes | Use it when                                                                             |
+| ------------- | ----- | --------------------------------------------------------------------------------------- |
+| `corePack`    | 10    | Almost always. Everyday codes for HTTP errors, network drops, timeouts, and bad config. |
+| `aiPack`      | 9     | Your app calls an AI model provider: no key, bad key, out of credits, rate limited.     |
+| `bundlePack`  | 5     | Your app downloads and checks a file on the device, such as a model or a data set.      |
+| `starterPack` | 18    | Only for the older apps that already use it. It is frozen. New code uses `corePack`.    |
+
+When you combine lists, every code from every list is registered. If two lists
+define the same code, you get a `DuplicateCodeError` when the app starts, so
+neither one wins silently.
+
+Order matters only when two different codes claim the same HTTP status. The list
+you pass first wins. With `defineErrorsWith({}, corePack, aiPack)`, a 429 becomes
+`http.rate_limited`, and only the 402 reaches `aiPack`. If a registry handles
+nothing but calls to an AI provider, put `aiPack` first, and a 429 becomes
+`ai.provider.rate_limited`. [Architecture](ARCHITECTURE.md#what-each-pack-classifies)
+lists every status the two share.
 
 ## Add your own codes
 
@@ -77,21 +103,78 @@ Set `i18nKey` on a catalog entry to use a different translation key.
 
 ## Show errors in the user's language
 
-The package ships Spanish (`es`) and Brazilian Portuguese (`pt`) for all 24 built-in
-codes in `corePack`, `aiPack`, `bundlePack`, and `starterPack`. They are plain
-i18next JSON, nested the way i18next reads keys by default (`errors` → `http` →
-`rate_limited`), with i18next's `{{name}}` placeholders:
+The package ships Spanish (`es`), Brazilian Portuguese (`pt`), and Hindi (`hi`)
+for all 24 built-in codes in `corePack`, `aiPack`, `bundlePack`, and
+`starterPack`. You load them into the [i18next](https://www.i18next.com/) your
+app already uses, and pass your translation function to `describe` as its third
+argument. Only the sentence changes. The code stays the same in every language,
+so your logs and your API do too.
 
-```ts
+To try it, install both packages:
+
+```bash
+npm install @gainratio/errors i18next
+```
+
+Save this as `languages.mjs` (it is also
+[`examples/languages.mjs`](../examples/languages.mjs)) and run
+`node languages.mjs`:
+
+```js
+import { corePack, defineErrorsWith } from "@gainratio/errors";
 import es from "@gainratio/errors/locales/es.json" with { type: "json" };
 import pt from "@gainratio/errors/locales/pt.json" with { type: "json" };
+import i18next from "i18next";
 
-i18next.addResourceBundle("es", "translation", es, true, false);
-i18next.addResourceBundle("pt", "translation", pt, true, false);
+const errors = defineErrorsWith({}, corePack);
 
-errors.describe("http.rate_limited", {}, i18next.t);
-// es: "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo."
+// Load the Spanish and Portuguese files that ship with the package into your
+// own i18next. English needs no file: it comes from the list of codes.
+await i18next.init({
+  fallbackLng: "en",
+  // describe() returns plain text, like its English. Escape it where you
+  // render it, not here, or "/" comes back as "&#x2F;".
+  interpolation: { escapeValue: false },
+  resources: { es: { translation: es }, pt: { translation: pt } },
+});
+
+const code = errors.classify({ status: 429 }); // always "http.rate_limited"
+
+for (const language of ["en", "es", "pt-BR", "fr"]) {
+  const t = i18next.getFixedT(language);
+  console.log(language.padEnd(6), errors.describe(code, {}, t));
+}
+
+// Values fill in the same way in every language.
+const t = i18next.getFixedT("es");
+console.log(
+  errors.describe("config.missing", { field: "Settings / AI key" }, t),
+);
+
+// On the wire, only the title changes. The code and type never do.
+const body = errors.toProblemDetails(
+  code,
+  {},
+  { title: errors.describe(code, {}, t) },
+);
+console.log(JSON.stringify(body));
 ```
+
+The real output:
+
+```text
+en     Too many requests. Wait a moment and try again.
+es     Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.
+pt-BR  Muitas solicitações. Aguarde um momento e tente de novo.
+fr     Too many requests. Wait a moment and try again.
+Falta un ajuste obligatorio: Settings / AI key.
+{"type":"http.rate_limited","title":"Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.","status":429}
+```
+
+The translation files are plain i18next JSON, nested the way i18next reads keys
+by default (`errors` → `http` → `rate_limited`), with i18next's `{{name}}`
+placeholders. The package never imports i18next. Any function shaped like
+`t(key, params)` works in its place.
 
 - **Which namespace.** `describe` asks for `errors.<code>` in your default
   namespace. If your error strings live in another namespace, load the files
@@ -132,6 +215,17 @@ errors.toProblemDetails("http.rate_limited", { retryAfter: 30 });
 //      status: 429 }
 ```
 
+If you are starting from a raw failure, `problemFor` classifies it and builds the
+body in one step. It also keeps the HTTP status that came in, which matters when
+one code covers several statuses:
+
+```ts
+errors.problemFor({ status: 422 });
+// => { type: "internal.unknown",
+//      title: "Something went wrong. Try again.",
+//      status: 422 }
+```
+
 `status` comes from the entry's first `httpStatus`. Pass `{ status }` or
 `{ instance }` in the third argument to set them. Params become public fields in
 the body, so never pass a secret. Reserved and unsafe names are dropped; the
@@ -149,9 +243,10 @@ throw errors.create("config.missing", { field: "STRIPE_KEY" });
 new CanonicalError("config.missing", "config", { field: "STRIPE_KEY" });
 ```
 
-A `CanonicalError` carries `code`, `params`, and `category`. Its `message` is
-the code itself (`"config.missing"`), not the English sentence. Call
-`errors.describe(err.code, err.params)` when you need the sentence.
+A `CanonicalError` carries `code`, `params`, and `category`. Its `.message` is the code
+(`"config.missing"`), not the English sentence, so the same failure always logs
+the same searchable text. To show the sentence, call
+`errors.describe(err.code, err.params)`.
 
 ## Choose your own fallback code
 
@@ -251,7 +346,7 @@ Everything else is your catalog.
 | `DuplicateCodeError`                           | class | Thrown when a code is defined in two fragments                      |
 | `InvalidCatalogEntryError`                     | class | Thrown when an entry has the wrong shape, e.g. `httpStatus: 408` instead of `[408]` |
 | `errorNameOf` / `errorTextOf` / `httpStatusOf` | fn    | Helpers for writing your own `match` rules                          |
-| `@gainratio/errors/locales/es.json`, `pt.json` | data  | Spanish and Portuguese for every built-in code, as i18next JSON     |
+| `@gainratio/errors/locales/es.json`, `pt.json`, `hi.json` | data | Spanish, Portuguese, and Hindi for every built-in code, as i18next JSON |
 
 `Registry` methods: `classify(raw)`, `describe(code, params?, t?)` (`t` is any
 `Translator`, including i18next's `t` as-is),

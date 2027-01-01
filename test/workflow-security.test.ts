@@ -279,17 +279,8 @@ describe("dependency security audit", () => {
     expect(guide).toMatch(/native-build\s+allowlist/);
   });
 
-  it("states the package boundary before the catalog reference", () => {
-    const readme = readFileSync(README, "utf8");
-    // The intro says what the package will not do before the reader meets
-    // the lists of codes, and the limits get their own section.
-    const boundary = readme.indexOf("does not log, retry, or report errors");
-    const catalogs = readme.indexOf("## Which list of codes to start from");
-
-    expect(boundary).toBeGreaterThan(0);
-    expect(catalogs).toBeGreaterThan(0);
-    expect(boundary).toBeLessThan(catalogs);
-    expect(readme).toContain("## What it does not do");
+  it("says what the package does not do, and announces no roadmap", () => {
+    expect(readFileSync(README, "utf8")).toContain("## What it does not do");
     const architecture = readFileSync(ARCHITECTURE, "utf8");
     expect(architecture).toContain("No roadmap feature is implied");
   });

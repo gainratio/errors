@@ -1,18 +1,21 @@
 # Architecture
 
-How `@gainratio/errors` turns a raw failure into one code, why it is built that
-way, and what the tests prove. For usage examples, see the [API guide](API.md).
+This page explains how the library decides which code a failure gets, why it was
+built this way, and what the tests prove. You don't need any of it to use the
+library. For that, see the [API guide](API.md).
 
 ## The short version
 
-You register one catalog: the codes your app can report, each with a category,
-a default English sentence, and optional rules (an exact HTTP status, a status
-range, or a `match` function). When something fails, `classify` looks at the
-raw value (its `.status`, `.name`, and message text) and runs only the rules
-your catalog declared, returning one code. `describe` turns that code into a
-sentence through your own translation function, and `toProblemDetails` turns it
-into the RFC 9457 JSON shape. Nothing is global: a mapping exists only if a code
-in your catalog declared it.
+When your app starts, you give the library one list of the errors it can report.
+The code calls this list a catalog. Each entry has a code, a category, an English
+sentence, and optional rules for spotting it: an exact HTTP status, a range of
+statuses, or a `match` function.
+
+When something fails, `classify` looks at the status, the name, and the message
+of whatever you pass in. It runs only the rules on your list and returns one
+code. `describe` turns that code into a sentence, through your own translation
+function if you have one. `toProblemDetails` turns it into the JSON body from
+RFC 9457. There is no hidden global list. A rule runs only if it is on yours.
 
 ```mermaid
 flowchart LR
@@ -32,9 +35,9 @@ It is thin glue over two existing standards, not a new framework:
   `describe()` your own `t` function. This package never imports i18next, so
   i18next is not a dependency of any kind. Anything shaped like
   `t(key, params)` works, including a five-line stand-in. The package ships
-  Spanish and Brazilian Portuguese for its built-in codes as i18next JSON files
-  (`locales/es.json`, `locales/pt.json`). They are data, not code: you load
-  them into your own i18next, and i18next picks the language.
+  Spanish, Brazilian Portuguese, and Hindi for its built-in codes as i18next JSON
+  files (`locales/es.json`, `locales/pt.json`, `locales/hi.json`). They are data,
+  not code: you load them into your own i18next, and i18next picks the language.
 - **[RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457)** owns
   the wire shape.
 
@@ -42,13 +45,13 @@ It is thin glue over two existing standards, not a new framework:
 
 | File | What it does |
 | --- | --- |
-| `src/registry.ts` | `defineErrors` / `defineErrorsWith`: merges catalog fragments, builds the rule tables, and returns the `Registry` (`classify`, `describe`, `toProblemDetails`, `create`, `codes`, `has`, `get`). |
+| `src/registry.ts` | `defineErrors` / `defineErrorsWith`: merges catalog fragments, builds the rule tables, and returns the `Registry` (`classify`, `describe`, `toProblemDetails`, `problemFor`, `create`, `codes`, `has`, `get`). |
 | `src/starter-pack.ts` | The four ready-made catalogs: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
 | `src/raw.ts` | Duck-typing helpers that read `.status`, `.name`, and message text from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, an `Error` subclass carrying `{ code, params, category }`. |
 | `src/types.ts` | All public types (`Catalog`, `CatalogEntry`, `Category`, `ProblemDetails`, ...). |
 | `src/index.ts` | The public export list. |
-| `locales/es.json`, `locales/pt.json` | Spanish and Portuguese for every built-in code, exported as `@gainratio/errors/locales/<lang>.json`. |
+| `locales/es.json`, `locales/pt.json`, `locales/hi.json` | Spanish, Portuguese, and Hindi for every built-in code, exported as `@gainratio/errors/locales/<lang>.json`. |
 
 ## Design choices
 
@@ -241,19 +244,19 @@ vulnerability.
 | Claim | Backed by |
 | --- | --- |
 | Every line and branch of the library is exercised | `pnpm test`, with coverage thresholds pinned at 100% statements / branches / functions / lines in [`vitest.config.ts`](../vitest.config.ts) |
-| The README's example and its pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs [`examples/try.mjs`](../examples/try.mjs) and [`examples/languages.mjs`](../examples/languages.mjs) against `src/` and compares the output to the README byte for byte |
-| Every built-in code has Spanish and Portuguese, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
-| The README's pack table matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |
+| The README example, the language example in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs [`examples/try.mjs`](../examples/try.mjs) and [`examples/languages.mjs`](../examples/languages.mjs) against `src/` and compares the code and the output byte for byte |
+| Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
+| The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |
 | `starterPack` stays byte-identical for the repos that vendor it | [`test/vendored-consumer-compat.test.ts`](../test/vendored-consumer-compat.test.ts), [`test/starter-pack.test.ts`](../test/starter-pack.test.ts) |
 | Hostile params and a polluted `Object.prototype` cannot shape the output | [`test/prototype-pollution.test.ts`](../test/prototype-pollution.test.ts), [`test/prototype-keys.test.ts`](../test/prototype-keys.test.ts), [`test/problem-details.test.ts`](../test/problem-details.test.ts) |
 | CI actions are pinned to full commit SHAs | [`test/workflow-security.test.ts`](../test/workflow-security.test.ts) |
 
 The tests do not prove that your own catalog's `match` predicates are correct,
 that your translations of your own codes are complete (a missing key falls
-back to the catalog's English), or that the shipped Spanish and Portuguese read
-well to a native speaker (a test checks their keys and placeholders, not their
-wording), or that the package behaves in a particular browser. CI runs on Node
-only.
+back to the catalog's English), that the shipped Spanish, Portuguese, and Hindi
+read well to a native speaker (a test checks their keys and placeholders, not
+their wording), or that the package behaves in a particular browser. CI runs on
+Node only.
 
 ## Status and roadmap
 
