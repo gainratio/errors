@@ -115,8 +115,10 @@ an example.
 | _(anything else)_                | the fallback code   |
 
 The dropped-connection rule knows the wording of Chrome, Firefox, and Safari. Node
-says "fetch failed", which it does not know yet, so that failure gets the fallback
-code. The API guide has [a rule for it](API.md#fit-it-to-your-app).
+says "fetch failed" or "terminated", and the AI libraries have words of their own. It
+does not know those yet, so they get the fallback code. A `fetch` you cancel yourself
+also throws an `AbortError`, so it gets the time-out message. The API guide has
+[rules for both](API.md#fit-it-to-your-app).
 
 **`aiPack`** (9 codes: `ai.config.no_key`, `ai.provider.unauthorized`,
 `ai.provider.out_of_credits`, `ai.provider.rate_limited`,
@@ -133,8 +135,8 @@ code. The API guide has [a rule for it](API.md#fit-it-to-your-app).
 | timed out / aborted       | `ai.request.timeout`         |
 
 OpenAI sends 429 instead of 402 for an account with no credit, so that failure gets
-the "too many requests" message. The API guide has
-[a rule for it](API.md#fit-it-to-your-app).
+the "too many requests" message. Anthropic sends 400, so that one gets the fallback
+code. The API guide has [a rule for both](API.md#fit-it-to-your-app).
 
 The code that registers a status first wins. With
 `defineErrorsWith({}, corePack, aiPack)`, `corePack` keeps 401, 403, 404, 429,

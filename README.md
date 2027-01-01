@@ -91,10 +91,10 @@ error messages, write them by hand. You don't need a library for that.
   next to your logger, or an error tracker such as Sentry.
 - It can't guess a cause that only your app knows about. Add a code and a rule
   for that.
-- It gets two failures wrong for now. OpenAI uses one number, 429, for both "out of
-  credit" and "too many requests", so both get the second message. And Node has its
-  own words for a dropped connection, so that gets the general message.
-  [Copy the rules that fix both](docs/API.md#fit-it-to-your-app).
+- It gets some failures wrong for now. When you are out of credit, OpenAI sends 429,
+  the same number as "too many requests", and Anthropic sends 400. Node has its own
+  words for a dropped connection. And a `fetch` that you cancel yourself says "timed
+  out". [Copy the rules that fix these](docs/API.md#fit-it-to-your-app).
 - It does not make messages safe for HTML, so escape them where you show them.
   Never pass in a password or a key, because it can end up in the message or the
   JSON.

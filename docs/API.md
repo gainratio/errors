@@ -41,12 +41,12 @@ When you combine lists, every code from every list is registered. If two lists
 define the same code, you get a `DuplicateCodeError` when the app starts, so
 neither one wins silently.
 
-Order matters only when two different codes claim the same HTTP status. The list
-you pass first wins. With `defineErrorsWith({}, corePack, aiPack)`, a 429 becomes
-`http.rate_limited`, and only the 402 reaches `aiPack`. If a registry handles
-nothing but calls to an AI provider, put `aiPack` first, and a 429 becomes
-`ai.provider.rate_limited`. [Architecture](ARCHITECTURE.md#what-each-pack-classifies)
-lists every status the two share.
+Order matters when two lists know the same failure. The list you pass first wins.
+With `defineErrorsWith({}, corePack, aiPack)`, a 429 becomes `http.rate_limited` and a
+time-out becomes `request.timeout`. Only the 402 is left for `aiPack`. If a registry
+handles nothing but calls to an AI provider, put `aiPack` first. Then they become
+`ai.provider.rate_limited` and `ai.request.timeout`.
+[Architecture](ARCHITECTURE.md#what-each-pack-classifies) lists everything the two share.
 
 ## Add your own codes
 
@@ -76,20 +76,27 @@ object to get the richest param typing.
 
 ## Fit it to your app
 
-An app that calls an AI service usually needs three changes to the ready-made
+An app that calls an AI service usually needs four changes to the ready-made
 lists:
 
 1. **Your own sentence.** "Add credits and try again" makes sense to you, but not to
    a customer who can't add credits.
-2. **OpenAI's "out of credit".** Most services send status 402 for that. OpenAI sends
-   429, the same number as "too many requests", and tells the two apart with a `type`
-   and a `code` ([their error page](https://platform.openai.com/docs/guides/error-codes),
-   read in January 2027).
-3. **A dropped connection in Node.** Browsers say "Failed to fetch", and the lists know
-   that one. Node says "fetch failed", and the OpenAI and Anthropic libraries say
-   "Connection error."
+2. **"Out of credit" from OpenAI and Anthropic.** Some services, such as OpenRouter
+   and DeepSeek, send status 402 for that, and the lists know 402. OpenAI sends 429,
+   the same number as "too many requests", and tells the two apart with a `type` and a
+   `code` ([its error page](https://platform.openai.com/docs/guides/error-codes)).
+   Anthropic sends 400 and the words "Your credit balance is too low".
+   ([Its credits page](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
+   shows the words, and [a bug report](https://github.com/anthropics/claude-code/issues/4208)
+   shows the number.)
+3. **A lost connection in Node.** Browsers say "Failed to fetch" or "Load failed", and
+   the lists know those. Node says "fetch failed" or "terminated", and the AI libraries
+   have words of their own, such as "Connection error."
+4. **A request you cancelled.** When your own code stops a `fetch`, for example because
+   the person left the page, the lists say it timed out. Leave this rule out if you also
+   use `AbortController` for your time limits, because the two then look the same.
 
-This file makes all three. Save it as `your-app.mjs` (it is also
+This file makes all four. Save it as `your-app.mjs` (it is also
 [`examples/your-app.mjs`](../examples/your-app.mjs)) and run `node your-app.mjs`:
 
 ```js
@@ -100,38 +107,53 @@ import {
   errorTextOf,
 } from "@gainratio/errors";
 
-const outOfCredits = aiPack["ai.provider.out_of_credits"];
 const unreachable = corePack["net.unreachable"];
 
-const errors = defineErrorsWith(
+/** Is this in the failure's text? */
+const says = (failure, words) => words.test(errorTextOf(failure));
+
+export const errors = defineErrorsWith(
   {},
   {
     ...corePack,
     ...aiPack,
     "ai.provider.out_of_credits": {
-      ...outOfCredits,
+      ...aiPack["ai.provider.out_of_credits"],
       // 1. Your own sentence, for people who can't add credits themselves.
       en: "Our AI helper is unavailable right now. Please try again later.",
-      // 2. OpenAI sends 429 for this, the same number as "too many requests".
+      // 2. OpenAI sends 429 for this, and Anthropic sends 400.
       match: (failure) =>
         failure?.type === "insufficient_quota" ||
-        failure?.code === "credit_balance_exhausted",
+        failure?.code === "credit_balance_exhausted" ||
+        says(failure, /credit balance is too low/i),
     },
     "net.unreachable": {
       ...unreachable,
       // 3. Node and the AI libraries have their own words for a lost connection.
       match: (failure) =>
         unreachable.match(failure) ||
-        /fetch failed|connection error/i.test(errorTextOf(failure)),
+        (failure?.status === undefined &&
+          says(
+            failure,
+            /fetch failed|^terminated$|connection error|connection to .+ failed|cannot connect to API/i,
+          )),
+    },
+    "request.cancelled": {
+      ...corePack["request.cancelled"],
+      // 4. Your own code stopped the request.
+      match: (failure) =>
+        failure?.name === "AbortError" || says(failure, /request was aborted/i),
     },
   },
 );
 
 const failures = [
-  { status: 402 }, // out of credit, from OpenRouter, DeepSeek or Anthropic
-  { status: 429, type: "insufficient_quota" }, // out of credit, from OpenAI
+  { status: 402 }, // no credit, at OpenRouter or DeepSeek
+  { status: 429, type: "insufficient_quota" }, // no credit, at OpenAI
+  { status: 400, message: "Your credit balance is too low" }, // at Anthropic
   { status: 429 }, // really too many requests
   new TypeError("fetch failed"), // the connection dropped, in Node
+  new DOMException("Stopped", "AbortError"), // you cancelled it
 ];
 
 for (const failure of failures) {
@@ -145,12 +167,16 @@ The real output:
 ```text
 ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
 ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
+ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
 http.rate_limited            Too many requests. Wait a moment and try again.
 net.unreachable              Couldn't reach the server. Check your connection and try again.
+request.cancelled            The request was cancelled.
 ```
 
-Rules 2 and 3 follow those services' published error pages and code. We have not run
-them against a real OpenAI account with no credit.
+Rules 2 to 4 are tested on the errors that the Anthropic, OpenAI and Vercel AI libraries
+threw in January 2027, recorded in
+[`ai-errors.jsonl`](../test/fixtures/ai-errors.jsonl). A small local server played the
+part of the AI services. We have not tried a real account with no credit.
 
 - **Keep it all in one object**, as above. If you pass your changes as a separate list,
   the same code is defined twice and you get a `DuplicateCodeError`.
@@ -172,10 +198,34 @@ too.
 | --- | --- |
 | The response from `fetch`, when `response.ok` is false | The code for its status, such as `http.not_found` for 404 |
 | The error `fetch` throws when the connection drops | `net.unreachable` in a browser. In Node, [add rule 3](#fit-it-to-your-app) |
-| A `fetch` that timed out or was cancelled | `request.timeout` |
-| An error from the OpenAI or Anthropic library | The code for its status, and `request.timeout` for a time-out. For "out of credit" and a dropped connection, [add rules 2 and 3](#fit-it-to-your-app) |
-| An error from the Vercel AI SDK | It calls the number `statusCode`, so pass `{ status: error.statusCode, message: error.message }` |
+| A `fetch` that took too long | `request.timeout` |
+| A `fetch` you cancelled | `request.timeout` too, unless you [add rule 4](#fit-it-to-your-app) |
+| An error from the OpenAI or Anthropic library | The code for its status, and `request.timeout` when it took too long. For the rest, [add rules 2 to 4](#fit-it-to-your-app) |
+| An error from the Vercel AI SDK | The real error is inside it, so take it out first, as below |
 | A status that is on neither list, such as 400 or 422 | `internal.unknown`, the general message |
+
+The Vercel AI SDK calls the number `statusCode`. After three tries it also puts the real
+error inside another one. This handles both (it is also
+[`examples/vercel-ai.mjs`](../examples/vercel-ai.mjs)):
+
+```js
+import { errors } from "./your-app.mjs";
+
+/** The code for an error from the Vercel AI SDK. */
+export function codeFor(error) {
+  // It tries three times, then puts the real error in lastError.
+  const real = error.lastError ?? error;
+  return errors.classify({
+    name: real.name,
+    status: real.statusCode,
+    type: real.data?.error?.type,
+    message: real.message,
+  });
+}
+```
+
+One failure stays general with this library. If the connection drops halfway through an
+answer, it only says that it could not read the answer.
 
 ## Classify a raw failure where it happens
 
@@ -236,7 +286,7 @@ const errors = defineErrorsWith({}, corePack);
 await i18next.init({
   fallbackLng: "en",
   // describe() returns plain text, like its English. Escape it where you
-  // render it, not here, or "/" comes back as "&#x2F;".
+  // render it, not here, or "&" comes back as "&amp;".
   interpolation: { escapeValue: false },
   resources: { es: { translation: es }, pt: { translation: pt } },
 });
@@ -250,9 +300,7 @@ for (const language of ["en", "es", "pt-BR", "fr"]) {
 
 // Values fill in the same way in every language.
 const t = i18next.getFixedT("es");
-console.log(
-  errors.describe("config.missing", { field: "Settings / AI key" }, t),
-);
+console.log(errors.describe("config.missing", { field: "AI key & model" }, t));
 
 // On the wire, only the title changes. The code and type never do.
 const body = errors.toProblemDetails(
@@ -270,7 +318,7 @@ en     Too many requests. Wait a moment and try again.
 es     Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.
 pt-BR  Muitas solicitações. Aguarde um momento e tente de novo.
 fr     Too many requests. Wait a moment and try again.
-Falta un ajuste obligatorio: Settings / AI key.
+Falta un ajuste obligatorio: AI key & model.
 {"type":"http.rate_limited","title":"Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.","status":429}
 ```
 
@@ -287,8 +335,8 @@ placeholders. The package never imports i18next. Any function shaped like
   as `"errors.http.rate_limited"`. Flatten the files once when you load them.
 - **Turn off HTML escaping.** Set `interpolation: { escapeValue: false }`.
   `describe` returns plain text, like its English, and you escape it where you
-  render it. With i18next's default, values come back HTML-escaped (`/` becomes
-  `&#x2F;`), in the screen text and in a Problem Details `title`.
+  render it. With i18next's default, values come back HTML-escaped (`&` becomes
+  `&amp;`), in the screen text and in a Problem Details `title`.
 - **Which language.** i18next picks it, from `lng` and `fallbackLng`. A regional
   language like `pt-BR` reads the `pt` file, and a language with no file falls
   back to English. The package itself never picks a language. The `pt` file is
@@ -309,6 +357,38 @@ errors.toProblemDetails(code, params, { title: errors.describe(code, params, t) 
 ```
 
 ## Send it from an API (RFC 9457)
+
+`toProblemDetails` turns a code into the standard JSON for web APIs. This prints the
+code, the sentence and the JSON for one failure (it is also
+[`examples/out-of-credits.mjs`](../examples/out-of-credits.mjs)):
+
+```js
+import { aiPack, corePack, defineErrorsWith } from "@gainratio/errors";
+
+// Your app's error list: 10 everyday codes + 9 for calling an AI service.
+const errors = defineErrorsWith({}, corePack, aiPack);
+
+// A raw failure, e.g. what fetch() returned: "402 Payment Required".
+const code = errors.classify({ status: 402 });
+
+console.log(code);
+console.log(errors.describe(code));
+console.log(JSON.stringify(errors.toProblemDetails(code), null, 2));
+```
+
+The real output:
+
+```text
+ai.provider.out_of_credits
+Your provider account is out of credits. Add credits and try again.
+{
+  "type": "ai.provider.out_of_credits",
+  "title": "Your provider account is out of credits. Add credits and try again.",
+  "status": 402
+}
+```
+
+Values you pass along become fields in the JSON:
 
 ```ts
 errors.toProblemDetails("http.rate_limited", { retryAfter: 30 });

@@ -10,7 +10,7 @@ const errors = defineErrorsWith({}, corePack);
 await i18next.init({
   fallbackLng: "en",
   // describe() returns plain text, like its English. Escape it where you
-  // render it, not here, or "/" comes back as "&#x2F;".
+  // render it, not here, or "&" comes back as "&amp;".
   interpolation: { escapeValue: false },
   resources: { es: { translation: es }, pt: { translation: pt } },
 });
@@ -24,9 +24,7 @@ for (const language of ["en", "es", "pt-BR", "fr"]) {
 
 // Values fill in the same way in every language.
 const t = i18next.getFixedT("es");
-console.log(
-  errors.describe("config.missing", { field: "Settings / AI key" }, t),
-);
+console.log(errors.describe("config.missing", { field: "AI key & model" }, t));
 
 // On the wire, only the title changes. The code and type never do.
 const body = errors.toProblemDetails(

@@ -176,6 +176,11 @@ const RUNNABLE: ReadonlyArray<readonly [string, string, string]> = [
     "## Show errors in the user's language",
     "examples/languages.mjs",
   ],
+  [
+    "docs/API.md",
+    "## Send it from an API (RFC 9457)",
+    "examples/out-of-credits.mjs",
+  ],
 ];
 
 describe.each(RUNNABLE)(
@@ -215,16 +220,39 @@ describe("what the README says you can pass to classify", () => {
     expect(errors.classify(response)).toBe("ai.provider.out_of_credits");
   });
 
-  // The two gaps the README admits to. When the library closes one, its test
-  // here goes red: take that gap out of the README and docs/API.md.
-  it.fails("knows OpenAI's 429 for an account that is out of credit", () => {
-    const outOfCredit = { status: 429, type: "insufficient_quota" };
-    expect(errors.classify(outOfCredit)).toBe("ai.provider.out_of_credits");
+  // The gaps the README admits to. When the library closes one, its test here goes
+  // red: take that gap out of the README and docs/API.md.
+  it.each([
+    [
+      "OpenAI's 429 for an account with no credit",
+      { status: 429, type: "insufficient_quota" },
+      "ai.provider.out_of_credits",
+    ],
+    [
+      "Anthropic's 400 for an account with no credit",
+      { status: 400, message: "Your credit balance is too low" },
+      "ai.provider.out_of_credits",
+    ],
+    [
+      "Node's words for a dropped connection",
+      new TypeError("fetch failed"),
+      "net.unreachable",
+    ],
+    [
+      "a fetch you cancelled yourself",
+      new DOMException("This operation was aborted", "AbortError"),
+      "request.cancelled",
+    ],
+  ])("still gets %s wrong", { fails: true }, (_gap, failure, rightCode) => {
+    expect(errors.classify(failure)).toBe(rightCode);
   });
 
-  it.fails("knows the error Node's fetch throws when the connection drops", () => {
-    const dropped = new TypeError("fetch failed");
-    expect(errors.classify(dropped)).toBe("net.unreachable");
+  it("names those gaps and links the rules that fix them", () => {
+    const limits = section("## What it does not do");
+    for (const named of [/OpenAI/, /Anthropic/, /Node/, /cancel/]) {
+      expect(limits).toMatch(named);
+    }
+    expect(limits).toContain("](docs/API.md#fit-it-to-your-app)");
   });
 });
 
