@@ -6,6 +6,8 @@ Show people the same clear message for the same problem, everywhere in your Java
 [![npm](https://img.shields.io/npm/v/@gainratio/errors)](https://www.npmjs.com/package/@gainratio/errors)
 [![License: MIT](https://img.shields.io/github/license/gainratio/errors)](LICENSE)
 
+**[Website](https://open-source.gainratio.com/errors/)** · **[Guide](docs/API.md)** · **[How it works](docs/ARCHITECTURE.md)**
+
 Say your app uses an AI service, and one day the account runs out of money. One
 screen says "out of credits". Another says "check your model settings". The log
 says "402 Payment Required". That is one problem described three ways. Some
@@ -30,13 +32,14 @@ Save this as `try.mjs`:
 import { aiPack, corePack, defineErrorsWith } from "@gainratio/errors";
 
 // Start from two ready-made lists: everyday errors, and errors from AI services.
+// The {} is for settings. You don't need any here.
 const errors = defineErrorsWith({}, corePack, aiPack);
 
-// Four failures, the way they really reach your code.
+// Four failures:
 const failures = [
   { status: 402 }, // the AI service said "Payment Required"
   { status: 429 }, // "Too Many Requests"
-  new TypeError("Failed to fetch"), // the network dropped
+  new TypeError("Failed to fetch"), // the connection dropped, in a browser
   { status: 418 }, // something nobody planned for
 ];
 
@@ -57,6 +60,14 @@ internal.unknown             Something went wrong. Try again.
 
 Put the code in your logs and the sentence on the screen. The last failure was
 not on either list, so it got a general message instead of a confusing one.
+
+In your own app, pass `classify` a failed response from `fetch`, the error `fetch`
+threw, or an error from an AI library. It mostly goes by the `status` number, which
+the OpenAI and Anthropic libraries both set.
+[See everything it accepts](docs/API.md#what-you-can-pass-to-classify).
+
+"Add credits and try again" is meant for whoever pays for the AI account. If your
+customers will see it, [put your own sentence there](docs/API.md#fit-it-to-your-app).
 
 ## What else it can do
 
@@ -80,15 +91,19 @@ error messages, write them by hand. You don't need a library for that.
   next to your logger, or an error tracker such as Sentry.
 - It can't guess a cause that only your app knows about. Add a code and a rule
   for that.
+- It gets two failures wrong for now. OpenAI uses one number, 429, for both "out of
+  credit" and "too many requests", so both get the second message. And Node has its
+  own words for a dropped connection, so that gets the general message.
+  [Copy the rules that fix both](docs/API.md#fit-it-to-your-app).
 - It does not make messages safe for HTML, so escape them where you show them.
-  Values you pass in can end up in the message and in the JSON, so never pass a
-  password or a key.
-- It is tested on Node only. Nothing in it needs Node, so you can bundle it for a
-  browser, but we do not run browser tests.
+  Never pass in a password or a key, because it can end up in the message or the
+  JSON.
+- We only test it in Node. Nothing in it needs Node, so it should work in a browser
+  too, but we don't test that.
 - It is not at version 1.0 yet, so functions can still change between versions.
   Error codes do not get renamed.
 
-## More
+## Learn more
 
 - [Guide to every feature](docs/API.md)
 - [How it works](docs/ARCHITECTURE.md)

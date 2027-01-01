@@ -74,6 +74,109 @@ Pass packs as separate arguments (`defineErrorsWith({}, corePack, aiPack)`) to
 get a startup error if two of them define the same code. Spread them into one
 object to get the richest param typing.
 
+## Fit it to your app
+
+An app that calls an AI service usually needs three changes to the ready-made
+lists:
+
+1. **Your own sentence.** "Add credits and try again" makes sense to you, but not to
+   a customer who can't add credits.
+2. **OpenAI's "out of credit".** Most services send status 402 for that. OpenAI sends
+   429, the same number as "too many requests", and tells the two apart with a `type`
+   and a `code` ([their error page](https://platform.openai.com/docs/guides/error-codes),
+   read in January 2027).
+3. **A dropped connection in Node.** Browsers say "Failed to fetch", and the lists know
+   that one. Node says "fetch failed", and the OpenAI and Anthropic libraries say
+   "Connection error."
+
+This file makes all three. Save it as `your-app.mjs` (it is also
+[`examples/your-app.mjs`](../examples/your-app.mjs)) and run `node your-app.mjs`:
+
+```js
+import {
+  aiPack,
+  corePack,
+  defineErrorsWith,
+  errorTextOf,
+} from "@gainratio/errors";
+
+const outOfCredits = aiPack["ai.provider.out_of_credits"];
+const unreachable = corePack["net.unreachable"];
+
+const errors = defineErrorsWith(
+  {},
+  {
+    ...corePack,
+    ...aiPack,
+    "ai.provider.out_of_credits": {
+      ...outOfCredits,
+      // 1. Your own sentence, for people who can't add credits themselves.
+      en: "Our AI helper is unavailable right now. Please try again later.",
+      // 2. OpenAI sends 429 for this, the same number as "too many requests".
+      match: (failure) =>
+        failure?.type === "insufficient_quota" ||
+        failure?.code === "credit_balance_exhausted",
+    },
+    "net.unreachable": {
+      ...unreachable,
+      // 3. Node and the AI libraries have their own words for a lost connection.
+      match: (failure) =>
+        unreachable.match(failure) ||
+        /fetch failed|connection error/i.test(errorTextOf(failure)),
+    },
+  },
+);
+
+const failures = [
+  { status: 402 }, // out of credit, from OpenRouter, DeepSeek or Anthropic
+  { status: 429, type: "insufficient_quota" }, // out of credit, from OpenAI
+  { status: 429 }, // really too many requests
+  new TypeError("fetch failed"), // the connection dropped, in Node
+];
+
+for (const failure of failures) {
+  const code = errors.classify(failure);
+  console.log(code.padEnd(28), errors.describe(code));
+}
+```
+
+The real output:
+
+```text
+ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
+ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
+http.rate_limited            Too many requests. Wait a moment and try again.
+net.unreachable              Couldn't reach the server. Check your connection and try again.
+```
+
+Rules 2 and 3 follow those services' published error pages and code. We have not run
+them against a real OpenAI account with no credit.
+
+- **Keep it all in one object**, as above. If you pass your changes as a separate list,
+  the same code is defined twice and you get a `DuplicateCodeError`.
+- **In TypeScript**, `failure` has the type `unknown`, so say what you expect:
+  `(failure as { type?: string } | null)?.type`.
+- **If your app has translation files**, you can put your sentence there instead, under
+  the key `errors.ai.provider.out_of_credits`. See
+  [Show errors in the user's language](#show-errors-in-the-users-language).
+- **The `{}` at the start** is for settings. There is one today: which code to use when
+  nothing matches. See [Choose your own fallback code](#choose-your-own-fallback-code).
+
+## What you can pass to `classify`
+
+Pass it what went wrong. It looks at a number called `status`, at the error's `name`,
+and at the text in its `message` (or in `body`, if that is text). A plain string works
+too.
+
+| What you have | What you get |
+| --- | --- |
+| The response from `fetch`, when `response.ok` is false | The code for its status, such as `http.not_found` for 404 |
+| The error `fetch` throws when the connection drops | `net.unreachable` in a browser. In Node, [add rule 3](#fit-it-to-your-app) |
+| A `fetch` that timed out or was cancelled | `request.timeout` |
+| An error from the OpenAI or Anthropic library | The code for its status, and `request.timeout` for a time-out. For "out of credit" and a dropped connection, [add rules 2 and 3](#fit-it-to-your-app) |
+| An error from the Vercel AI SDK | It calls the number `statusCode`, so pass `{ status: error.statusCode, message: error.message }` |
+| A status that is on neither list, such as 400 or 422 | `internal.unknown`, the general message |
+
 ## Classify a raw failure where it happens
 
 ```ts

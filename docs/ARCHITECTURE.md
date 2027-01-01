@@ -114,6 +114,10 @@ an example.
 | `"Failed to fetch"` (no status)  | `net.unreachable`   |
 | _(anything else)_                | the fallback code   |
 
+The dropped-connection rule knows the wording of Chrome, Firefox, and Safari. Node
+says "fetch failed", which it does not know yet, so that failure gets the fallback
+code. The API guide has [a rule for it](API.md#fit-it-to-your-app).
+
 **`aiPack`** (9 codes: `ai.config.no_key`, `ai.provider.unauthorized`,
 `ai.provider.out_of_credits`, `ai.provider.rate_limited`,
 `ai.provider.server_error`, `ai.model.unavailable`, `ai.request.timeout`,
@@ -127,6 +131,10 @@ an example.
 | `status: 429`             | `ai.provider.rate_limited`   |
 | any `status` in `500–599` | `ai.provider.server_error`   |
 | timed out / aborted       | `ai.request.timeout`         |
+
+OpenAI sends 429 instead of 402 for an account with no credit, so that failure gets
+the "too many requests" message. The API guide has
+[a rule for it](API.md#fit-it-to-your-app).
 
 The code that registers a status first wins. With
 `defineErrorsWith({}, corePack, aiPack)`, `corePack` keeps 401, 403, 404, 429,

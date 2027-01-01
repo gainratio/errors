@@ -32,7 +32,7 @@ Success looks like this at the end of `pnpm gate`:
 
 ```text
  Test Files  22 passed (22)
-      Tests  350 passed (350)
+      Tests  353 passed | 2 expected fail (355)
 ...
 Statements   : 100% ( 154/154 )
 Branches     : 100% ( 114/114 )
@@ -42,8 +42,10 @@ Lines        : 100% ( 132/132 )
 $ tsc -p tsconfig.build.json
 ```
 
-and an exit code of 0. The counts grow as tests are added. The last step writes
-the build to `dist/`.
+and an exit code of 0. The counts grow as tests are added. The 2 expected failures
+are the two gaps the README lists under "What it does not do". If you close one, its
+test turns red to remind you to update the docs. The last step writes the build to
+`dist/`.
 
 To see the library do something, run the demo (~1.5s). It builds the package
 and runs [`examples/quickstart.mjs`](../examples/quickstart.mjs):

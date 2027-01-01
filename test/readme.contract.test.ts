@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { aiPack, corePack, defineErrorsWith } from "../src/index.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const README = readFileSync(join(ROOT, "README.md"), "utf8");
@@ -28,7 +29,7 @@ const SECTIONS = [
   "## What else it can do",
   "## When to use it",
   "## What it does not do",
-  "## More",
+  "## Learn more",
 ];
 
 /**
@@ -133,8 +134,8 @@ describe("README contract", () => {
     expect(limits).toContain("Node");
   });
 
-  it("links every doc under 'More'", () => {
-    const more = section("## More");
+  it("links every doc under 'Learn more'", () => {
+    const more = section("## Learn more");
     for (const doc of [
       "docs/API.md",
       "docs/ARCHITECTURE.md",
@@ -169,6 +170,7 @@ describe("README contract", () => {
 /** Each doc section that quotes a runnable example and pastes its output. */
 const RUNNABLE: ReadonlyArray<readonly [string, string, string]> = [
   ["README.md", "## Try it", "examples/try.mjs"],
+  ["docs/API.md", "## Fit it to your app", "examples/your-app.mjs"],
   [
     "docs/API.md",
     "## Show errors in the user's language",
@@ -204,6 +206,27 @@ describe.each(RUNNABLE)(
     });
   },
 );
+
+describe("what the README says you can pass to classify", () => {
+  const errors = defineErrorsWith({}, corePack, aiPack);
+
+  it("takes the response from fetch", () => {
+    const response = new Response(null, { status: 402 });
+    expect(errors.classify(response)).toBe("ai.provider.out_of_credits");
+  });
+
+  // The two gaps the README admits to. When the library closes one, its test
+  // here goes red: take that gap out of the README and docs/API.md.
+  it.fails("knows OpenAI's 429 for an account that is out of credit", () => {
+    const outOfCredit = { status: 429, type: "insufficient_quota" };
+    expect(errors.classify(outOfCredit)).toBe("ai.provider.out_of_credits");
+  });
+
+  it.fails("knows the error Node's fetch throws when the connection drops", () => {
+    const dropped = new TypeError("fetch failed");
+    expect(errors.classify(dropped)).toBe("net.unreachable");
+  });
+});
 
 /** Every translation that ships, by the name a reader knows it by. */
 const LANGUAGES = { es: "Spanish", pt: "Portuguese", hi: "Hindi" };
