@@ -8,7 +8,7 @@
 // Since release-please took over versioning, the release PR it opens is what
 // moves all of these together. The second half of this file pins the config
 // that makes it do so: a release PR that forgets a doc fails `gate` here.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -57,6 +57,53 @@ describe("release contract", () => {
       );
       expect(named.length).toBeGreaterThan(0);
       expect(new Set(named)).toEqual(new Set([VERSION]));
+    },
+  );
+});
+
+/** Everything people read about the library. */
+const PAGES = [
+  "README.md",
+  ...readdirSync(join(ROOT, "docs"), { recursive: true, encoding: "utf8" })
+    .filter((path) => /\.(md|html|json)$/.test(path))
+    .map((path) => `docs/${path}`),
+];
+
+/**
+ * A remark for people on the version before, with the version that it waits for:
+ * "From 0.6.0 on", or "the next version, 0.6.0".
+ */
+const REMARK =
+  /\bfrom\s+(\d+\.\d+\.\d+)\s+on\b|\bnext\s+version\b(?:,\s+(\d+\.\d+\.\d+))?/gi;
+
+const isNewer = (version: string, than: string): boolean =>
+  version.localeCompare(than, "en", { numeric: true }) > 0;
+
+/** The remarks on a page that are wrong once `released` is out. */
+const staleRemarks = (page: string, released: string): string[] =>
+  [...page.matchAll(REMARK)]
+    .filter(([, from, next]) => !isNewer(from ?? next ?? "", released))
+    .map(([words]) => words);
+
+describe("remarks for people on the version before", () => {
+  // npm shows the README that was packed with a version, and nobody can change it
+  // later. So the release pull request, which puts the new version in package.json,
+  // stays red until the remarks are gone.
+  it.each(PAGES)("%s has none that is out of date", (path) => {
+    expect(staleRemarks(read(path), VERSION)).toEqual([]);
+  });
+
+  it.each([
+    ["Right from 0.6.0 on.", "0.5.0", []],
+    ["Right from 0.6.0\non.", "0.6.0", ["from 0.6.0\non"]],
+    ["Right from 0.6.0 on.", "0.10.0", ["from 0.6.0 on"]],
+    ["See the next version, 0.6.0.", "0.5.0", []],
+    ["See the next version, 0.6.0.", "1.0.0", ["next version, 0.6.0"]],
+    ["See the next version.", "0.5.0", ["next version"]],
+  ])(
+    "reads %j, with %s released, as out of date: %j",
+    (page, released, stale) => {
+      expect(staleRemarks(page, released)).toEqual(stale);
     },
   );
 });

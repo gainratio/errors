@@ -16,7 +16,7 @@ users are told the wrong thing, and nobody knows what to search the logs for.
 It gives each kind of failure one code and one sentence. You hand it
 whatever went wrong. It hands back a code for your logs, such as
 `ai.provider.out_of_credits`, and a sentence for the person looking at the
-screen. It is free, and it adds no other packages to your project.
+screen. It is free and adds no other packages to your project.
 
 ## Try it
 
@@ -59,7 +59,7 @@ internal.unknown             Something went wrong. Try again.
 ```
 
 Put the code in your logs and the sentence on the screen. The last failure was
-not on either list, so it got a general message instead of a confusing one.
+not on either list, so it got a general message.
 
 In your own app, pass `classify` a failed response from `fetch`, the error `fetch`
 threw, or an error from an AI library.
@@ -71,8 +71,8 @@ customers will see it, [put your own sentence there](docs/API.md#fit-it-to-your-
 ## What else it can do
 
 - **Other languages.** Every built-in message also comes in Spanish, Portuguese
-  and Hindi. They work with i18next, a translation library many apps already
-  use. [Show another language](docs/API.md#show-errors-in-the-users-language)
+  and Hindi. They work with i18next, a translation library many apps use.
+  [Show another language](docs/API.md#show-errors-in-the-users-language)
 - **Your own errors.** Add a code and a sentence for anything special to your
   app, such as "sold out". [Add your own codes](docs/API.md#add-your-own-codes)
 - **Errors from a server.** It can turn an error into the standard JSON format
@@ -91,12 +91,13 @@ error messages, write them by hand.
 - It can't guess a cause that only your app knows. Add a code and a rule for that.
 - It does not read the answer inside a `fetch` response. OpenAI and Anthropic only say
   "no credit" there, so [pass that along too](docs/API.md#openai-or-anthropic-through-plain-fetch).
-- Version 0.5.0 and older get some failures wrong: no credit at OpenAI or Anthropic, a
-  `fetch` you cancel, a connection lost in Node, most Vercel AI errors, and any answer with
-  "timeout" in its text. Check any alert on `http.rate_limited` or `request.timeout`
-  before you update: some failures get a new code. Until then,
+- Version 0.5.0 gets some failures wrong: no credit at OpenAI or Anthropic, a `fetch` you
+  cancel, a connection lost in Node, most Vercel AI errors, and any answer that says
+  "timeout". Fixed on `main`, comes with the next version, 0.6.0. Some failures then get a new
+  code, so check any alert on `http.rate_limited` or `request.timeout`. Until then,
   [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app) fix most of it, with
   [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify) for Vercel errors.
+  [All known problems](docs/API.md#known-problems-in-050)
 - It does not make messages safe for HTML, so escape them where you show them.
   Never pass in a password or a key: it can end up in the message or the JSON.
 - We only test it in Node. It should work in a browser too, because nothing in it

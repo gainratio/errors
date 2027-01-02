@@ -7,7 +7,8 @@ add your own errors, show messages in another language, send an error from a
 server, or throw one yourself. New here? Try the example in the
 [README](../README.md) first. To see how it picks a code, read
 [Architecture](ARCHITECTURE.md). The examples match v0.5.0, <!-- x-release-please-version -->
-the current version on npm.
+the current version on npm. "From 0.6.0 on" means that 0.5.0 does something else.
+[Known problems in 0.5.0](#known-problems-in-050) says what to do until 0.6.0 is out.
 
 ## The smallest loop
 
@@ -73,7 +74,7 @@ errors.describe("shop.out_of_stock", { sku: "MUG-12" });
 ```
 
 Pass every value the sentence uses. If you leave one out, people see `…` in its place,
-never `{sku}`.
+never `{sku}`. *(From 0.6.0 on. In 0.5.0 they see `{sku}`.)*
 
 Pass packs as separate arguments (`defineErrorsWith({}, corePack, aiPack)`) to
 get a startup error if two of them define the same code. Spread them into one
@@ -133,16 +134,9 @@ and not by the words: a 404 page is `http.not_found`, even if its text says "tim
 exception is an account with no credit, because OpenAI and Anthropic send a status that
 means something else. `starterPack` is older: there, the word "timeout" beats the status.
 
-**Version 0.5.0 and older get some of this wrong.** They say that a request timed out when
-you cancelled it, and when a failed answer has "timeout" in its text. They say that an
-OpenAI account with no credit sent too many requests. They give the general message for a
-lost connection in Node, an Anthropic account with no credit, and most errors from the
-Vercel AI library. Newer versions get them right, and the table below describes those. If
-you have an alert on `http.rate_limited` or `request.timeout`, check it before you update,
-because some of those failures get a new code. If you can't update yet, you can fix most of
-it: copy [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app),
-and [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify)
-for errors from the Vercel AI library. Delete both once you update.
+*(From 0.6.0 on. Version 0.5.0 gets part of this section wrong, such as an account with no
+credit and a request you cancelled. [Known problems in 0.5.0](#known-problems-in-050) has the
+list, and rules you can copy until you update.)*
 
 | What you have | What you get |
 | --- | --- |
@@ -214,6 +208,9 @@ request.cancelled
 request.timeout
 ```
 
+*(From 0.6.0 on. Version 0.5.0 prints `request.timeout` twice, because it counts a request
+you cancelled as timed out.)*
+
 It works the same for the OpenAI, Anthropic and Vercel AI libraries. If you stop a slow
 request yourself, with `controller.abort()`, it counts as cancelled. The OpenAI and
 Anthropic libraries also have a `timeout` setting. With that one you don't need any of this.
@@ -252,6 +249,9 @@ http.rate_limited
 ai.provider.out_of_credits
 ```
 
+*(From 0.6.0 on. Version 0.5.0 prints `http.rate_limited` twice, unless you copy
+[the rules for it](#known-problems-in-050).)*
+
 ## Classify a raw failure where it happens
 
 ```ts
@@ -263,10 +263,12 @@ try {
 }
 ```
 
-`describe` calls `t("errors.<code>", params)`. If that key is not translated
+`describe` calls `t("errors.<code>", params)`, with
+[the values the code declares](#which-values). If that key is not translated
 yet, it falls back to the catalog's English, so a raw key never reaches the
-screen. `t` can be anything shaped like `t(key, params)`. It gets
-[the values the code declares](#which-values), and no others:
+screen. *(If your `t` returns nothing for such a key, that works from 0.6.0 on.
+With 0.5.0 it has to return the key, as i18next does.)* `t` can be anything
+shaped like `t(key, params)`:
 
 ```ts
 const es: Record<string, string> = {
@@ -391,7 +393,10 @@ arrives as `…` too.
 
 Any other value stays out. i18next looks for its own settings among the values, so a stray
 one named `lng` would switch the language, and one named `defaultValue` would replace the
-sentence.
+English sentence.
+
+*(From 0.6.0 on. Version 0.5.0 passes on every value you give it, and where one is missing,
+people see `{{name}}`.)*
 
 ## Send it from an API (RFC 9457)
 
@@ -447,7 +452,7 @@ errors.problemFor({ status: 422 });
 ```
 
 If the failure came with a 2xx, `problemFor` leaves it out, so your API doesn't report a
-failure as a success.
+failure as a success. *(From 0.6.0 on. Version 0.5.0 keeps the 2xx.)*
 
 `status` comes from the entry's first `httpStatus`. Pass `{ status }` or
 `{ instance }` in the third argument to set them. Params become public fields in
@@ -474,7 +479,8 @@ the same searchable text. To show the sentence, call
 You can also pass it to `classify` like any other error, for example in an outer
 `catch`. If its code is on your list, you get that code back, whatever your rules say.
 The one exception is an error that a Web Worker sent with `postMessage`. The browser
-drops its `code`, so send `err.code` and `err.params` instead.
+drops its `code`, so send `err.code` and `err.params` instead. *(From 0.6.0 on. Version
+0.5.0 gives most of these errors the fallback code, so use `err.code` there.)*
 
 ## Choose your own fallback code
 
@@ -524,7 +530,8 @@ const errors = defineErrorsWith(
 
 To write your own `match` rules, use the exported helpers `errorNameOf`,
 `errorTextOf`, and `httpStatusOf`. They read those fields from any thrown value
-without crashing on odd inputs.
+without crashing on odd inputs. *(From 0.6.0 on. In 0.5.0 they crash if a field
+throws when it is read.)*
 
 ## Categories
 
@@ -558,6 +565,36 @@ There are no environment variables and no config files. The only registry-wide
 setting is `fallbackCode`, passed as the first argument to `defineErrorsWith`.
 Everything else is your catalog.
 
+## Known problems in 0.5.0
+
+All of these are fixed on `main`. The fix comes with the next version, 0.6.0.
+
+- **Some failures get the wrong code.** A request you cancelled gets `request.timeout`, and so
+  does a failed answer with "timeout" in its text. An OpenAI account with no credit gets
+  `http.rate_limited`. An Anthropic account with no credit, a lost connection in Node, a 408
+  with no text, and most errors from the Vercel AI library get the general code,
+  `internal.unknown`.
+
+  Until you update, copy [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app),
+  and [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify)
+  for errors from the Vercel AI library. They fix all but two: a failed answer with "timeout"
+  in its text, and the 408. Delete both once you update. If you have an alert on
+  `http.rate_limited` or `request.timeout`, check it before you update, because some of those
+  failures get a new code.
+- **An error this library made loses its code in `classify`.** Most get the fallback code. Use
+  `err.code` instead.
+- **A value you leave out shows as `{sku}`**, or as `{{sku}}` in a translation. Pass every value
+  that the sentence uses.
+- **If your translation function returns nothing for a missing key, the screen stays empty.**
+  Let it return the key, as i18next does.
+- **Your translation function gets every value you pass.** With i18next, one named `lng`
+  switches the language, and one named `defaultValue` replaces the English sentence.
+- **A wrong field in a list isn't found when your app starts**, unless it is `httpStatus`.
+  Another one, such as `match: /closed/`, can crash `classify` or `describe` later.
+- **`problemFor` keeps a 2xx**, so your API can report a failure as a success. Pass
+  `{ status: 500 }` as the third argument.
+- **`classify` crashes on an error with a field that throws when it is read.**
+
 ## Reference
 
 | Export                                         | Kind  | What it does                                                        |
@@ -572,7 +609,7 @@ Everything else is your catalog.
 | `starterPack`                                  | const | The original 18 codes, frozen for the repos that vendor them        |
 | `CanonicalError`                               | class | `Error` subclass carrying `{ code, params, category }`              |
 | `DuplicateCodeError`                           | class | Thrown when a code is defined in two fragments                      |
-| `InvalidCatalogEntryError`                     | class | Thrown when a field of an entry has the wrong shape, e.g. `httpStatus: 408` instead of `[408]` |
+| `InvalidCatalogEntryError`                     | class | Thrown when a field of an entry has the wrong shape, e.g. `httpStatus: 408` instead of `[408]` *(from 0.6.0 on; 0.5.0 only checks `httpStatus`)* |
 | `errorNameOf` / `errorTextOf` / `httpStatusOf` | fn    | Helpers for writing your own `match` rules                          |
 | `@gainratio/errors/locales/es.json`, `pt.json`, `hi.json` | data | Spanish, Portuguese, and Hindi for every built-in code, as i18next JSON |
 

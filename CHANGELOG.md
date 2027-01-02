@@ -43,7 +43,7 @@ Fixed). Entries up to 0.2.1 were written by hand.
   code's `params`. Until you do, people see `…` in its place.** `describe` now gives your
   translation function only the values a code declares, there or in its English sentence.
   Before, a stray value named `lng` switched the language in i18next, and one named
-  `defaultValue` replaced the sentence.
+  `defaultValue` replaced the English sentence.
 - A value you leave out shows as `…`, not as `{field}`, and your translation function gets
   `…` for it. If it comes last, after a colon, it disappears: "A required setting is missing:
   {field}." becomes "A required setting is missing."
