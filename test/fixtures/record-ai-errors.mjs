@@ -21,6 +21,7 @@ import OpenAI from "openai";
 const TIME_LIMIT_MS = 5000; // well past a slow answer from this machine
 const CANCEL_AFTER_MS = 100;
 const JSON_HEADERS = { "content-type": "application/json" };
+const PAGE_HEADERS = { "content-type": "text/html" };
 const login = { apiKey: "made-up" };
 const messages = [{ role: "user", content: "hi" }];
 
@@ -33,6 +34,16 @@ const openaiSays = (status, type, code, message) => [
   { error: { message, type, param: null, code } },
 ];
 
+/** From something in between, such as a proxy. The page's script says "timeout". */
+const webPage = (status, title) => [
+  status,
+  `<!doctype html><title>${title}</title><script>setTimeout(reload, 5000)</script>`,
+];
+const PAGES = {
+  "sign-in page": webPage(401, "Please sign in"),
+  "wrong address": webPage(404, "Page not found"),
+};
+
 /** What each service answers when it has something to say. */
 const ANSWERS = {
   anthropic: {
@@ -43,6 +54,17 @@ const ANSWERS = {
     ),
     "too many requests": claudeSays(429, "rate_limit_error", "Slow down"),
     "server error": claudeSays(529, "overloaded_error", "Overloaded"),
+    "session ended": claudeSays(
+      401,
+      "authentication_error",
+      "Session timeout. Please sign in again.",
+    ),
+    "bad setting": claudeSays(
+      400,
+      "invalid_request_error",
+      "timeout: Input should be a valid number",
+    ),
+    ...PAGES,
   },
   openai: {
     "out of credit": openaiSays(
@@ -58,6 +80,19 @@ const ANSWERS = {
       "Rate limit reached",
     ),
     "server error": openaiSays(500, "server_error", null, "Server error"),
+    "session ended": openaiSays(
+      401,
+      "invalid_request_error",
+      null,
+      "Session timeout. Please sign in again.",
+    ),
+    "bad setting": openaiSays(
+      400,
+      "invalid_request_error",
+      null,
+      "timeout must be a number",
+    ),
+    ...PAGES,
   },
 };
 
@@ -97,7 +132,7 @@ const LIBRARIES = {
       body,
       signal,
     });
-    return response.json();
+    return response.ok ? response.json() : undefined;
   },
 };
 
@@ -108,7 +143,9 @@ const server = createServer(async (request, response) => {
   const answer = ANSWERS[request.url.split("/")[1]][model];
   if (answer) {
     const [status, body] = answer;
-    response.writeHead(status, JSON_HEADERS).end(JSON.stringify(body));
+    if (typeof body === "string")
+      response.writeHead(status, PAGE_HEADERS).end(body);
+    else response.writeHead(status, JSON_HEADERS).end(JSON.stringify(body));
   } else if (model === "dropped") {
     request.socket.destroy();
   } else if (model === "dropped halfway") {

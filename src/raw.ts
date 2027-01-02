@@ -3,35 +3,66 @@
  * might be a thrown `Error`, a fetch `TypeError`, a provider response object, or
  * a plain string — so we probe defensively and never assume a class.
  *
- * These are exported so authors can reuse them inside their own `match` rules.
+ * `httpStatusOf`, `errorNameOf` and `errorTextOf` are public, so authors can
+ * reuse them inside their own `match` rules.
  */
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+/**
+ * One field of a value, or `undefined` if it has none. A field that throws when
+ * read counts as none: `classify` runs inside a `catch` block, where a second
+ * error would hide the first.
+ */
+function read(value: unknown, field: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  try {
+    return (value as Record<string, unknown>)[field];
+  } catch {
+    return undefined;
+  }
 }
 
-/** The numeric HTTP status on a raw failure, or `undefined`. */
+/**
+ * The failure, then the one inside it. The Vercel AI SDK tries three times, then
+ * throws a wrapper that keeps the real error in `lastError`.
+ */
+const withInner = (raw: unknown): readonly unknown[] => [
+  raw,
+  read(raw, "lastError"),
+];
+
+/** The numeric `status` or `statusCode` of a raw failure or the one inside it, or `undefined`. */
 export function httpStatusOf(raw: unknown): number | undefined {
-  if (!isRecord(raw)) return undefined;
-  const status = raw.status;
-  return typeof status === "number" ? status : undefined;
+  return withInner(raw)
+    .flatMap((error) => [read(error, "status"), read(error, "statusCode")])
+    .find((status) => typeof status === "number");
 }
 
 /** The `.name` of a raw failure (e.g. "AbortError"), or `""`. */
 export function errorNameOf(raw: unknown): string {
-  if (!isRecord(raw)) return "";
-  const name = raw.name;
+  const name = read(raw, "name");
   return typeof name === "string" ? name : "";
 }
 
 /** The searchable text of a raw failure — its `.message` and `.body` joined. */
 export function errorTextOf(raw: unknown): string {
   if (typeof raw === "string") return raw;
-  if (!isRecord(raw)) return "";
-  const parts: string[] = [];
-  const message = raw.message;
-  const body = raw.body;
-  if (typeof message === "string") parts.push(message);
-  if (typeof body === "string") parts.push(body);
-  return parts.join(" ");
+  return [read(raw, "message"), read(raw, "body")]
+    .filter((part) => typeof part === "string")
+    .join(" ");
+}
+
+/** The `code` of whatever caused a failure, such as "UND_ERR_SOCKET". */
+export function causeCodeOf(raw: unknown): unknown {
+  return read(read(raw, "cause"), "code");
+}
+
+/**
+ * The `type` and `code` an AI service gave for a failure, such as
+ * "insufficient_quota". They sit on the error itself, or, in the Vercel AI SDK,
+ * on its `data.error`.
+ */
+export function serviceReasonsOf(raw: unknown): readonly unknown[] {
+  return withInner(raw)
+    .flatMap((error) => [error, read(read(error, "data"), "error")])
+    .flatMap((answer) => [read(answer, "type"), read(answer, "code")]);
 }

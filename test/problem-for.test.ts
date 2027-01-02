@@ -34,6 +34,18 @@ describe("problemFor preserves the observed status", () => {
     expect(errors.problemFor({ message: "boom" }).status).toBeUndefined();
   });
 
+  it.each([
+    { statusCode: 200 }, // the Vercel AI SDK, when the connection drops halfway
+    { status: 200 },
+    { status: 299 },
+  ])("omits the status of %o, which means success", (failure) => {
+    expect(errors.problemFor(failure).status).toBeUndefined();
+  });
+
+  it.each([199, 300])("keeps a %i", (status) => {
+    expect(errors.problemFor({ status }).status).toBe(status);
+  });
+
   it("lets the caller override the observed status", () => {
     expect(errors.problemFor({ status: 422 }, {}, { status: 502 }).status).toBe(
       502,

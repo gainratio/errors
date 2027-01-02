@@ -185,7 +185,8 @@ export interface Registry<C extends Catalog = Catalog> {
 
   /** Classify a raw failure AND serialize it, preserving the observed HTTP
    * status when the matched code registers more than one (`httpStatus: [400,
-   * 422]`). `options.status` still wins. */
+   * 422]`). A 2xx is left out, because it would call the failure a success.
+   * `options.status` still wins. */
   problemFor(
     raw: unknown,
     params?: Params,

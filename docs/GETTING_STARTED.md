@@ -31,8 +31,8 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  23 passed (23)
-      Tests  396 passed | 4 expected fail (400)
+ Test Files  25 passed (25)
+      Tests  645 passed (645)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
@@ -42,10 +42,8 @@ All files          |     100 |      100 |     100 |     100 |
 $ tsc -p tsconfig.build.json
 ```
 
-and an exit code of 0. The counts grow as tests are added. The 4 expected failures
-are the failures the README says it gets wrong, under "What it does not do". If you fix
-one, its test turns red to remind you to update the docs. The last step writes the build
-to `dist/`.
+and an exit code of 0. The counts grow as tests are added. The last step writes the
+build to `dist/`.
 
 To see the library do something, run the demo (~1.5s). It builds the package
 and runs [`examples/quickstart.mjs`](../examples/quickstart.mjs):
@@ -92,7 +90,7 @@ the same settings.
 | `src/canonical-error.ts` | `CanonicalError`, the error class `create` returns. |
 | `src/types.ts` | All public types. |
 | `src/index.ts` | The public export list. A new export must be added here. |
-| `test/` | One Vitest file per behaviour. `readme.contract.test.ts` checks that the README stays short and that its example output is real. `ai-errors.test.ts` runs the rules in the API guide on errors recorded from the AI libraries. To record them again, follow the note at the top of `fixtures/record-ai-errors.mjs`. |
+| `test/` | One Vitest file per behaviour. `readme.contract.test.ts` checks that the README stays short and that its example output is real. `ai-errors.test.ts` runs the ready-made lists on errors recorded from the AI libraries. To record them again, follow the note at the top of `fixtures/record-ai-errors.mjs`. |
 | `examples/` | Runnable scripts. `try.mjs` is the README example, `pnpm demo` runs `quickstart.mjs`, and the others are in the API guide. |
 | `locales/` | Spanish, Portuguese, and Hindi for the built-in codes (data, shipped in the package). |
 | `docs/` | [Architecture](ARCHITECTURE.md), the [API guide](API.md), this guide, and the interactive architecture map. |
@@ -101,22 +99,22 @@ the same settings.
 ## 5. Make your first change
 
 A typical small change: teach `corePack` a new rule, or add a code. Say you want
-`corePack` to map HTTP `408 Request Timeout` to `request.timeout`.
+`corePack` to map HTTP `410 Gone` to `http.not_found`.
 
 1. Branch off `main`:
 
    ```bash
-   git switch -c feat/408-is-a-timeout
+   git switch -c feat/410-is-not-found
    ```
 
 2. Write the failing test first, at the end of `test/packs.test.ts` (it already
    imports `corePack` and `defineErrorsWith`):
 
    ```ts
-   describe("corePack and HTTP 408", () => {
-     it("maps 408 to request.timeout", () => {
+   describe("corePack and HTTP 410", () => {
+     it("maps 410 to http.not_found", () => {
        const errors = defineErrorsWith({}, corePack);
-       expect(errors.classify({ status: 408 })).toBe("request.timeout");
+       expect(errors.classify({ status: 410 })).toBe("http.not_found");
      });
    });
    ```
@@ -128,14 +126,12 @@ A typical small change: teach `corePack` a new rule, or add a code. Say you want
    ```
 
    ```text
-   AssertionError: expected 'internal.unknown' to be 'request.timeout'
+   AssertionError: expected 'internal.unknown' to be 'http.not_found'
    ```
 
-4. Make it pass: in `src/starter-pack.ts`, add `httpStatus: [408],` to the
-   `request.timeout` entry of `corePack`. `httpStatus` is a list: a plain
-   `408` makes every registry that uses `corePack` throw
-   `InvalidCatalogEntryError` at startup. Run the file again
-   and it passes.
+4. Make it pass: in `src/starter-pack.ts`, find the `http.not_found` entry of
+   `corePack` and change `httpStatus: [404],` to `httpStatus: [404, 410],`. Run the
+   file again and it passes.
 
 5. Run `pnpm gate` (one more test than before). If a test that pins pack
    contents fails (for example `test/pack-code-sets.test.ts`, or the frozen

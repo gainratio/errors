@@ -259,6 +259,17 @@ function firstStatus(entry: CatalogEntry | undefined): number | undefined {
     : undefined;
 }
 
+/**
+ * The status a failure came with, unless it says all went well. The Vercel AI SDK
+ * keeps the 200 of an answer it could not read, and a server that passed it on
+ * would report the failure as a success.
+ */
+function failedStatusOf(raw: unknown): number | undefined {
+  const status = httpStatusOf(raw);
+  const isSuccess = status !== undefined && status >= 200 && status <= 299;
+  return isSuccess ? undefined : status;
+}
+
 function createRegistry<C extends Catalog>(
   catalog: C,
   fallbackCode: ErrorCode,
@@ -339,8 +350,7 @@ function createRegistry<C extends Catalog>(
     options?: ProblemOptions,
   ): ProblemDetails {
     const code = classify(raw);
-    const observed = httpStatusOf(raw);
-    const status = own(options, "status") ?? observed;
+    const status = own(options, "status") ?? failedStatusOf(raw);
     return toProblemDetails(
       code,
       params,

@@ -1,6 +1,6 @@
 # @gainratio/errors
 
-Show people the same clear message for the same problem, everywhere in your JavaScript or TypeScript app.
+A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
 
 [![CI](https://github.com/gainratio/errors/actions/workflows/ci.yml/badge.svg)](https://github.com/gainratio/errors/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gainratio/errors)](https://www.npmjs.com/package/@gainratio/errors)
@@ -8,12 +8,12 @@ Show people the same clear message for the same problem, everywhere in your Java
 
 **[Website](https://open-source.gainratio.com/errors/)** · **[Guide](docs/API.md)** · **[How it works](docs/ARCHITECTURE.md)**
 
-Say your app uses an AI service, and one day the account runs out of money. One
+Say your app uses an AI service, and the account runs out of money. One
 screen says "out of credits". Another says "check your model settings". The log
 says "402 Payment Required". That is one problem described three ways. Some
 users are told the wrong thing, and nobody knows what to search the logs for.
 
-This library gives each kind of failure one code and one sentence. You hand it
+It gives each kind of failure one code and one sentence. You hand it
 whatever went wrong. It hands back a code for your logs, such as
 `ai.provider.out_of_credits`, and a sentence for the person looking at the
 screen. It is free, and it adds no other packages to your project.
@@ -62,8 +62,7 @@ Put the code in your logs and the sentence on the screen. The last failure was
 not on either list, so it got a general message instead of a confusing one.
 
 In your own app, pass `classify` a failed response from `fetch`, the error `fetch`
-threw, or an error from an AI library. It mostly goes by the `status` number, which
-the OpenAI and Anthropic libraries both set.
+threw, or an error from an AI library.
 [See everything it accepts](docs/API.md#what-you-can-pass-to-classify).
 
 "Add credits and try again" is meant for whoever pays for the AI account. If your
@@ -83,23 +82,25 @@ customers will see it, [put your own sentence there](docs/API.md#fit-it-to-your-
 
 Use it when the same failure can show up on several screens, in your logs and in
 your API, and you want them all to agree. If your app only needs one or two
-error messages, write them by hand. You don't need a library for that.
+error messages, write them by hand.
 
 ## What it does not do
 
 - It does not log, retry, or report errors, and it never uses the network. Use it
   next to your logger, or an error tracker such as Sentry.
-- It can't guess a cause that only your app knows about. Add a code and a rule
-  for that.
-- It gets some failures wrong for now. When you are out of credit, OpenAI sends 429,
-  the same number as "too many requests", and Anthropic sends 400. Node has its own
-  words for a dropped connection. And a `fetch` that you cancel yourself says "timed
-  out". [Copy the rules that fix these](docs/API.md#fit-it-to-your-app).
+- It can't guess a cause that only your app knows. Add a code and a rule for that.
+- It does not read the answer inside a `fetch` response. OpenAI and Anthropic only say
+  "no credit" there, so [pass that along too](docs/API.md#openai-or-anthropic-through-plain-fetch).
+- Version 0.5.0 and older get some failures wrong: no credit at OpenAI or Anthropic, a
+  `fetch` you cancel, a connection lost in Node, most Vercel AI errors, and any answer with
+  "timeout" in its text. Check any alert on `http.rate_limited` or `request.timeout`
+  before you update: some failures get a new code. Until then,
+  [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app) fix most of it, with
+  [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify) for Vercel errors.
 - It does not make messages safe for HTML, so escape them where you show them.
-  Never pass in a password or a key, because it can end up in the message or the
-  JSON.
-- We only test it in Node. Nothing in it needs Node, so it should work in a browser
-  too, but we don't test that.
+  Never pass in a password or a key: it can end up in the message or the JSON.
+- We only test it in Node. It should work in a browser too, because nothing in it
+  needs Node.
 - It is not at version 1.0 yet, so functions can still change between versions.
   Error codes do not get renamed.
 

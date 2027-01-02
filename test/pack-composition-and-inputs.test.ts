@@ -41,7 +41,8 @@ describe("composing corePack and aiPack", () => {
     [{ status: 429 }, "http.rate_limited", "ai.provider.rate_limited"],
     [{ status: 500 }, "http.server_error", "ai.provider.server_error"],
     [{ status: 522 }, "http.server_error", "ai.provider.server_error"],
-    [{ name: "AbortError" }, "request.timeout", "ai.request.timeout"],
+    [{ name: "TimeoutError" }, "request.timeout", "ai.request.timeout"],
+    [{ name: "AbortError" }, "request.cancelled", "ai.request.cancelled"],
   ];
 
   it.each(SHARED)("core first: %j -> %s", (raw, coreCode) => {

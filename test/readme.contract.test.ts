@@ -127,7 +127,7 @@ describe("README contract", () => {
   });
 
   it("says who it is for, the problem, and the honest limits in plain words", () => {
-    expect(README).toContain("JavaScript or TypeScript");
+    expect(README).toContain("JavaScript and TypeScript");
     const limits = section("## What it does not do");
     expect(limits).toMatch(/does not log, retry,\s+or report errors/);
     expect(limits).toMatch(/escape/i);
@@ -171,6 +171,12 @@ describe("README contract", () => {
 const RUNNABLE: ReadonlyArray<readonly [string, string, string]> = [
   ["README.md", "## Try it", "examples/try.mjs"],
   ["docs/API.md", "## Fit it to your app", "examples/your-app.mjs"],
+  ["docs/API.md", "### Your own time limit", "examples/time-limit.mjs"],
+  [
+    "docs/API.md",
+    "### OpenAI or Anthropic through plain `fetch`",
+    "examples/plain-fetch.mjs",
+  ],
   [
     "docs/API.md",
     "## Show errors in the user's language",
@@ -220,8 +226,7 @@ describe("what the README says you can pass to classify", () => {
     expect(errors.classify(response)).toBe("ai.provider.out_of_credits");
   });
 
-  // The gaps the README admits to. When the library closes one, its test here goes
-  // red: take that gap out of the README and docs/API.md.
+  // The failures the README says 0.5.0 gets wrong.
   it.each([
     [
       "OpenAI's 429 for an account with no credit",
@@ -239,21 +244,54 @@ describe("what the README says you can pass to classify", () => {
       "net.unreachable",
     ],
     [
+      "a page that says timeout",
+      { status: 404, message: "<script>setTimeout(reload)</script>" },
+      "http.not_found",
+    ],
+    [
       "a fetch you cancelled yourself",
       new DOMException("This operation was aborted", "AbortError"),
       "request.cancelled",
     ],
-  ])("still gets %s wrong", { fails: true }, (_gap, failure, rightCode) => {
+    [
+      "the Vercel AI library's error after three tries",
+      { name: "AI_RetryError", lastError: { statusCode: 429 } },
+      "http.rate_limited",
+    ],
+  ])("gets %s right", (_what, failure, rightCode) => {
     expect(errors.classify(failure)).toBe(rightCode);
   });
 
-  it("names those gaps and links the rules that fix them", () => {
+  it("says which version gets those wrong, and links the rules that fix it", () => {
+    // The guide as it was before the lists knew these: the rules to copy, and the
+    // function that takes a Vercel error apart for them.
+    const oldGuide =
+      "](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md";
+    const rules = `${oldGuide}#fit-it-to-your-app)`;
+    const helper = `[\`codeFor\`${oldGuide}#what-you-can-pass-to-classify)`;
+    const alert = /alert on `http\.rate_limited`\s+or\s+`request\.timeout`/;
     const limits = section("## What it does not do");
-    for (const named of [/OpenAI/, /Anthropic/, /Node/, /cancel/]) {
+    for (const named of [/0\.5\.0/, /OpenAI/, /Anthropic/, /Vercel/, /Node/]) {
       expect(limits).toMatch(named);
     }
-    expect(limits).toContain("](docs/API.md#fit-it-to-your-app)");
+    for (const text of [
+      limits,
+      readFileSync(join(ROOT, "docs/API.md"), "utf8"),
+    ]) {
+      expect(text).toContain(rules);
+      expect(text).toContain(helper);
+      expect(text).toMatch(alert);
+    }
   });
+
+  it.each(["README.md", "docs/API.md", "docs/ARCHITECTURE.md"])(
+    '%s does not say "the next version", which is wrong once it is out',
+    (doc) => {
+      // npm shows the README that was packed with a version. It can't be fixed later.
+      const text = readFileSync(join(ROOT, doc), "utf8");
+      expect(text).not.toMatch(/next\s+version/i);
+    },
+  );
 });
 
 /** Every translation that ships, by the name a reader knows it by. */

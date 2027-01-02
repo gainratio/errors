@@ -1,28 +1,93 @@
-import { errorNameOf, errorTextOf, httpStatusOf } from "./raw.js";
+import {
+  causeCodeOf,
+  errorNameOf,
+  errorTextOf,
+  httpStatusOf,
+  serviceReasonsOf,
+} from "./raw.js";
 import type { Catalog } from "./types.js";
 
-const NETWORK_TEXT = /failed to fetch|load failed|networkerror/i;
-const TIMEOUT_TEXT = /timeout|timed out/i;
+/** How Chrome, Safari and Firefox say that the connection failed. */
+const BROWSER_NETWORK_TEXT = /failed to fetch|load failed|networkerror/i;
 
 /**
- * How broad a text-sniffing rule is allowed to be. `/timeout|timed out/i` and
- * `/failed to fetch/i` are last-resort heuristics, not evidence, so they run
- * BEHIND every default-priority rule — including a consumer's own. Without this,
- * `{ ...corePack, ...ownCodes }` would let the broad rule claim
- * `"db timeout after 30s"` before `db.query.timeout` ever ran.
+ * How Node and the AI libraries say the same. An app may say "fetch failed: 404", or
+ * "connection error" about its own database, so those count only where the libraries
+ * put them: alone, first or last. Never use `.+` here: on a huge error text,
+ * "connection to .+ failed" took seconds.
  */
-const BROAD = -10;
+const NODE_NETWORK_TEXT =
+  /(^|: )fetch failed$|^terminated$|^connection error\.|^connection to \S+ failed: |cannot connect to API/i;
 
-/** True for an aborted or timed-out request, however it was reported. */
-const isTimeoutFailure = (raw: unknown): boolean => {
-  const name = errorNameOf(raw);
-  if (name === "AbortError" || name === "TimeoutError") return true;
-  return TIMEOUT_TEXT.test(errorTextOf(raw));
-};
+const TIMEOUT_TEXT = /timeout|timed out/i;
 
-/** True for a transport failure that never got as far as an HTTP status. */
+/** Node gives up on a silent server by itself. Only the cause of its error says so. */
+const NODE_TIME_LIMITS: ReadonlySet<unknown> = new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+
+/** How the OpenAI and Anthropic libraries say that you stopped the request. */
+const CANCELLED_TEXT = /(^|: )request was aborted\.$/i;
+
+/** OpenAI sends these with a 429, the status it also uses for too many requests. */
+const OUT_OF_CREDIT_REASONS: ReadonlySet<unknown> = new Set([
+  "insufficient_quota",
+  "credit_balance_exhausted",
+]);
+
+/** Anthropic sends a 400, as for any bad request, and only says it in words. */
+const BAD_REQUEST = 400;
+const OUT_OF_CREDIT_TEXT = /credit balance is too low/i;
+
+/**
+ * The priority of every `match` rule in `corePack` and `aiPack`, so a consumer's
+ * own rules run first. Most of these look for words, which are last-resort
+ * heuristics, not evidence. Without this, `{ ...corePack, ...ownCodes }` would
+ * let one of them claim `"db timeout after 30s"` before `db.query.timeout` ever
+ * ran.
+ */
+const AFTER_YOUR_RULES = -10;
+
+/**
+ * A server's 408, "Request Timeout". A range, because `toProblemDetails` would copy an
+ * exact `httpStatus` into the JSON of every other time-out.
+ */
+const SERVER_TIMED_OUT = [408, 408] as const;
+
+/** From this HTTP status on, the request failed. */
+const FIRST_FAILED_STATUS = 400;
+
+const hasFailedStatus = (raw: unknown): boolean =>
+  (httpStatusOf(raw) ?? 0) >= FIRST_FAILED_STATUS;
+
+/**
+ * Words count only if no server said what went wrong. If one did, its status decides: a
+ * 404 page that calls `setTimeout(` did not time out. The names and codes below always
+ * count: the browser and Node set those, and a library may add a status later. Express's
+ * `http-errors` puts a 500 on any error that has none.
+ */
+const says = (raw: unknown, words: RegExp): boolean =>
+  !hasFailedStatus(raw) && words.test(errorTextOf(raw));
+
+const isTimeoutFailure = (raw: unknown): boolean =>
+  errorNameOf(raw) === "TimeoutError" ||
+  NODE_TIME_LIMITS.has(causeCodeOf(raw)) ||
+  says(raw, TIMEOUT_TEXT);
+
+const isCancelledFailure = (raw: unknown): boolean =>
+  errorNameOf(raw) === "AbortError" || says(raw, CANCELLED_TEXT);
+
+/** A connection that took too long to open is a time-out, not a lost one. */
 const isUnreachableFailure = (raw: unknown): boolean =>
-  httpStatusOf(raw) === undefined && NETWORK_TEXT.test(errorTextOf(raw));
+  says(raw, BROWSER_NETWORK_TEXT) ||
+  (!isTimeoutFailure(raw) && says(raw, NODE_NETWORK_TEXT));
+
+const isOutOfCreditFailure = (raw: unknown): boolean =>
+  serviceReasonsOf(raw).some((reason) => OUT_OF_CREDIT_REASONS.has(reason)) ||
+  (httpStatusOf(raw) === BAD_REQUEST &&
+    OUT_OF_CREDIT_TEXT.test(errorTextOf(raw)));
 
 /**
  * The 18 original error codes (`ai.*`, `net.*`, `bundle.*`, `config.*`,
@@ -36,8 +101,9 @@ const isUnreachableFailure = (raw: unknown): boolean =>
  *
  * FROZEN. Three product repos vendor a byte-identical copy of this library and
  * build their catalogs by spreading individual entries out of this object, so
- * its codes, English and rule order are a compatibility surface: changing them
- * would change three shipped UIs on the next re-vendor. It is also, honestly,
+ * its codes, English, rules and rule order are a compatibility surface: changing
+ * them would change three shipped UIs on the next re-vendor. So its time-out rule
+ * still goes by the words when there is an HTTP status. It is also, honestly,
  * an AI/WASM catalog wearing a generic name — 14 of the 18 codes are `ai.*` or
  * `bundle.*`, three hardcode another app's "Settings → AI", and
  * `ai.privacy.violation` string-couples to `@gainratio/privacy-core`. New work
@@ -84,7 +150,9 @@ export const starterPack = {
     category: "timeout",
     params: [],
     en: "The AI request timed out. Try again.",
-    match: isTimeoutFailure,
+    match: (raw) =>
+      ["AbortError", "TimeoutError"].includes(errorNameOf(raw)) ||
+      TIMEOUT_TEXT.test(errorTextOf(raw)),
   },
   "ai.request.cancelled": {
     category: "internal",
@@ -101,7 +169,9 @@ export const starterPack = {
     category: "network",
     params: [],
     en: "Couldn't reach the server. Check your connection and try again.",
-    match: isUnreachableFailure,
+    match: (raw) =>
+      httpStatusOf(raw) === undefined &&
+      BROWSER_NETWORK_TEXT.test(errorTextOf(raw)),
   },
   "bundle.download_failed": {
     category: "network",
@@ -152,11 +222,15 @@ export const starterPack = {
  * This is the pack a stranger should start from:
  * `defineErrorsWith({}, { ...corePack, ...ownCodes })`.
  *
- * Two properties `starterPack` does not have:
+ * Four properties `starterPack` does not have:
  * - `http.server_error` claims the WHOLE 5xx range via `httpStatusRange`, so
  *   501 / 507 / 522 / 599 do not fall through to the fallback.
- * - the two text-sniffing rules declare themselves broad (`priority: BROAD`),
- *   so your own rules win even when you spread this pack first.
+ * - its rules go by the words only if there is no error status, so a 404 page with
+ *   "timeout" in it is still a 404.
+ * - its `match` rules run after yours (`priority: AFTER_YOUR_RULES`), even when
+ *   you spread this pack first.
+ * - it knows Node's words for a lost connection, and it tells a request you
+ *   cancelled from one that timed out.
  */
 export const corePack = {
   "http.unauthorized": {
@@ -187,21 +261,24 @@ export const corePack = {
   "net.unreachable": {
     category: "network",
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "Couldn't reach the server. Check your connection and try again.",
     match: isUnreachableFailure,
   },
   "request.timeout": {
     category: "timeout",
+    httpStatusRange: SERVER_TIMED_OUT,
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "The request timed out. Try again.",
     match: isTimeoutFailure,
   },
   "request.cancelled": {
     category: "internal",
     params: [],
+    priority: AFTER_YOUR_RULES,
     en: "The request was cancelled.",
+    match: isCancelledFailure,
   },
   "config.missing": {
     category: "config",
@@ -226,8 +303,10 @@ export const corePack = {
  *
  * Differences from the same codes in `starterPack`: the English no longer names
  * another app's "Settings → AI" screen, `ai.provider.server_error` claims the
- * whole 5xx range, and `ai.privacy.violation` ships NO `match` rule — the old
- * one string-matched `"PrivacyViolationError"`, coupling this catalog to
+ * whole 5xx range, `ai.provider.out_of_credits` also knows how OpenAI (429) and
+ * Anthropic (400) say it, `ai.request.timeout` and `ai.request.cancelled` have the
+ * same rules as in `corePack`, and `ai.privacy.violation` ships NO `match` rule — the old one
+ * string-matched `"PrivacyViolationError"`, coupling this catalog to
  * `@gainratio/privacy-core`. Attach your own predicate for whatever your egress
  * guard throws.
  */
@@ -247,7 +326,9 @@ export const aiPack = {
     category: "provider",
     httpStatus: [402],
     params: ["creditsLeft", "creditsTotal", "currency"],
+    priority: AFTER_YOUR_RULES,
     en: "Your provider account is out of credits. Add credits and try again.",
+    match: isOutOfCreditFailure,
   },
   "ai.provider.rate_limited": {
     category: "provider",
@@ -270,15 +351,18 @@ export const aiPack = {
   },
   "ai.request.timeout": {
     category: "timeout",
+    httpStatusRange: SERVER_TIMED_OUT,
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "The AI request timed out. Try again.",
     match: isTimeoutFailure,
   },
   "ai.request.cancelled": {
     category: "internal",
     params: [],
+    priority: AFTER_YOUR_RULES,
     en: "The AI request was cancelled.",
+    match: isCancelledFailure,
   },
   "ai.privacy.violation": {
     category: "config",
