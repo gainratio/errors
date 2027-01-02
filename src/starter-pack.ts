@@ -1,28 +1,73 @@
-import { errorNameOf, errorTextOf, httpStatusOf } from "./raw.js";
+import {
+  errorNameOf,
+  errorTextOf,
+  httpStatusOf,
+  serviceReasonsOf,
+} from "./raw.js";
 import type { Catalog } from "./types.js";
 
-const NETWORK_TEXT = /failed to fetch|load failed|networkerror/i;
-const TIMEOUT_TEXT = /timeout|timed out/i;
+/** How Chrome, Safari and Firefox say that the connection failed. */
+const BROWSER_NETWORK_TEXT = /failed to fetch|load failed|networkerror/i;
 
 /**
- * How broad a text-sniffing rule is allowed to be. `/timeout|timed out/i` and
- * `/failed to fetch/i` are last-resort heuristics, not evidence, so they run
+ * How Node and the AI libraries say the same. An app may say "terminated" or
+ * "connection error" about its own worker or database, so those count only where
+ * the libraries put them: alone, or first. Never use `.+` here: on a huge error
+ * text, "connection to .+ failed" took seconds.
+ */
+const NODE_NETWORK_TEXT =
+  /fetch failed|^terminated$|^connection error\.|^connection to \S+ failed: |cannot connect to API/i;
+
+const TIMEOUT_TEXT = /timeout|timed out/i;
+
+/** How the OpenAI and Anthropic libraries say that you stopped the request. */
+const CANCELLED_TEXT = /request was aborted/i;
+
+/** OpenAI sends these with a 429, the status it also uses for too many requests. */
+const OUT_OF_CREDIT_REASONS: ReadonlySet<unknown> = new Set([
+  "insufficient_quota",
+  "credit_balance_exhausted",
+]);
+
+/** Anthropic sends a 400 and only says it in words. */
+const OUT_OF_CREDIT_TEXT = /credit balance is too low/i;
+
+/**
+ * The priority of every `match` rule in `corePack` and `aiPack`. Most of them
+ * look for words, which are last-resort heuristics, not evidence, so they run
  * BEHIND every default-priority rule — including a consumer's own. Without this,
  * `{ ...corePack, ...ownCodes }` would let the broad rule claim
  * `"db timeout after 30s"` before `db.query.timeout` ever ran.
  */
 const BROAD = -10;
 
-/** True for an aborted or timed-out request, however it was reported. */
-const isTimeoutFailure = (raw: unknown): boolean => {
-  const name = errorNameOf(raw);
-  if (name === "AbortError" || name === "TimeoutError") return true;
-  return TIMEOUT_TEXT.test(errorTextOf(raw));
-};
+/** True when no server answered: the failure has no HTTP status. */
+const gotNoAnswer = (raw: unknown): boolean => httpStatusOf(raw) === undefined;
 
-/** True for a transport failure that never got as far as an HTTP status. */
+/** True for a request that ran out of time, however it was reported. */
+const isTimeoutFailure = (raw: unknown): boolean =>
+  errorNameOf(raw) === "TimeoutError" || TIMEOUT_TEXT.test(errorTextOf(raw));
+
+/** True for a request the app stopped itself. */
+const isCancelledFailure = (raw: unknown): boolean =>
+  errorNameOf(raw) === "AbortError" ||
+  (gotNoAnswer(raw) && CANCELLED_TEXT.test(errorTextOf(raw)));
+
+/** True for a connection that failed in a browser. */
+const isUnreachableInBrowser = (raw: unknown): boolean =>
+  gotNoAnswer(raw) && BROWSER_NETWORK_TEXT.test(errorTextOf(raw));
+
+/** True for a connection that failed, anywhere, unless it just took too long. */
 const isUnreachableFailure = (raw: unknown): boolean =>
-  httpStatusOf(raw) === undefined && NETWORK_TEXT.test(errorTextOf(raw));
+  isUnreachableInBrowser(raw) ||
+  (gotNoAnswer(raw) &&
+    !isTimeoutFailure(raw) &&
+    NODE_NETWORK_TEXT.test(errorTextOf(raw)));
+
+/** True when the account at the AI service has no credit left. */
+const isOutOfCreditFailure = (raw: unknown): boolean =>
+  serviceReasonsOf(raw).some((reason) => OUT_OF_CREDIT_REASONS.has(reason)) ||
+  OUT_OF_CREDIT_TEXT.test(errorTextOf(raw));
 
 /**
  * The 18 original error codes (`ai.*`, `net.*`, `bundle.*`, `config.*`,
@@ -84,7 +129,7 @@ export const starterPack = {
     category: "timeout",
     params: [],
     en: "The AI request timed out. Try again.",
-    match: isTimeoutFailure,
+    match: (raw) => errorNameOf(raw) === "AbortError" || isTimeoutFailure(raw),
   },
   "ai.request.cancelled": {
     category: "internal",
@@ -101,7 +146,7 @@ export const starterPack = {
     category: "network",
     params: [],
     en: "Couldn't reach the server. Check your connection and try again.",
-    match: isUnreachableFailure,
+    match: isUnreachableInBrowser,
   },
   "bundle.download_failed": {
     category: "network",
@@ -152,11 +197,13 @@ export const starterPack = {
  * This is the pack a stranger should start from:
  * `defineErrorsWith({}, { ...corePack, ...ownCodes })`.
  *
- * Two properties `starterPack` does not have:
+ * Three properties `starterPack` does not have:
  * - `http.server_error` claims the WHOLE 5xx range via `httpStatusRange`, so
  *   501 / 507 / 522 / 599 do not fall through to the fallback.
- * - the two text-sniffing rules declare themselves broad (`priority: BROAD`),
- *   so your own rules win even when you spread this pack first.
+ * - its `match` rules declare themselves broad (`priority: BROAD`), so your own
+ *   rules win even when you spread this pack first.
+ * - it knows Node's words for a lost connection, and it tells a request you
+ *   cancelled from one that timed out.
  */
 export const corePack = {
   "http.unauthorized": {
@@ -201,7 +248,9 @@ export const corePack = {
   "request.cancelled": {
     category: "internal",
     params: [],
+    priority: BROAD,
     en: "The request was cancelled.",
+    match: isCancelledFailure,
   },
   "config.missing": {
     category: "config",
@@ -226,8 +275,10 @@ export const corePack = {
  *
  * Differences from the same codes in `starterPack`: the English no longer names
  * another app's "Settings → AI" screen, `ai.provider.server_error` claims the
- * whole 5xx range, and `ai.privacy.violation` ships NO `match` rule — the old
- * one string-matched `"PrivacyViolationError"`, coupling this catalog to
+ * whole 5xx range, `ai.provider.out_of_credits` also knows how OpenAI (429) and
+ * Anthropic (400) say it, `ai.request.cancelled` has the same rule as in
+ * `corePack`, and `ai.privacy.violation` ships NO `match` rule — the old one
+ * string-matched `"PrivacyViolationError"`, coupling this catalog to
  * `@gainratio/privacy-core`. Attach your own predicate for whatever your egress
  * guard throws.
  */
@@ -247,7 +298,9 @@ export const aiPack = {
     category: "provider",
     httpStatus: [402],
     params: ["creditsLeft", "creditsTotal", "currency"],
+    priority: BROAD,
     en: "Your provider account is out of credits. Add credits and try again.",
+    match: isOutOfCreditFailure,
   },
   "ai.provider.rate_limited": {
     category: "provider",
@@ -278,7 +331,9 @@ export const aiPack = {
   "ai.request.cancelled": {
     category: "internal",
     params: [],
+    priority: BROAD,
     en: "The AI request was cancelled.",
+    match: isCancelledFailure,
   },
   "ai.privacy.violation": {
     category: "config",

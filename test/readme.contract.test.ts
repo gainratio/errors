@@ -220,8 +220,7 @@ describe("what the README says you can pass to classify", () => {
     expect(errors.classify(response)).toBe("ai.provider.out_of_credits");
   });
 
-  // The gaps the README admits to. When the library closes one, its test here goes
-  // red: take that gap out of the README and docs/API.md.
+  // The failures the README says 0.5.0 gets wrong.
   it.each([
     [
       "OpenAI's 429 for an account with no credit",
@@ -243,16 +242,37 @@ describe("what the README says you can pass to classify", () => {
       new DOMException("This operation was aborted", "AbortError"),
       "request.cancelled",
     ],
-  ])("still gets %s wrong", { fails: true }, (_gap, failure, rightCode) => {
+    [
+      "the Vercel AI library's error after three tries",
+      { name: "AI_RetryError", lastError: { statusCode: 429 } },
+      "http.rate_limited",
+    ],
+  ])("gets %s right", (_what, failure, rightCode) => {
     expect(errors.classify(failure)).toBe(rightCode);
   });
 
-  it("names those gaps and links the rules that fix them", () => {
+  it("says which version gets those wrong, and links the rules that fix it", () => {
+    // The guide as it was before the lists knew these, with the rules to copy.
+    const rules =
+      "](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app)";
     const limits = section("## What it does not do");
-    for (const named of [/OpenAI/, /Anthropic/, /Node/, /cancel/]) {
+    for (const named of [/0\.5\.0/, /OpenAI/, /Anthropic/, /Vercel/, /Node/]) {
       expect(limits).toMatch(named);
     }
-    expect(limits).toContain("](docs/API.md#fit-it-to-your-app)");
+    expect(limits).toContain(rules);
+    expect(readFileSync(join(ROOT, "docs/API.md"), "utf8")).toContain(rules);
+  });
+
+  it("tells no credit from too many requests when you pass OpenAI's answer along", async () => {
+    // The two lines in docs/API.md for people who call OpenAI with plain fetch.
+    const response = Response.json(
+      { error: { type: "insufficient_quota", message: "No credit" } },
+      { status: 429 },
+    );
+    const { error } = (await response.json()) as { error: object };
+    expect(errors.classify({ ...error, status: response.status })).toBe(
+      "ai.provider.out_of_credits",
+    );
   });
 });
 

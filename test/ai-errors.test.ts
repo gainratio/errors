@@ -1,69 +1,158 @@
-// People copy the rules in docs/API.md, "Fit it to your app". This runs them on the
-// errors today's AI libraries really throw (fixtures/ai-errors.jsonl, recorded by
-// fixtures/record-ai-errors.mjs), so a rule that misses a library's words goes red.
+// The ready-made lists, with nothing added, on the errors today's AI libraries
+// really throw (fixtures/ai-errors.jsonl, recorded by fixtures/record-ai-errors.mjs).
+// A rule that misses a library's words goes red. New words need a new recording.
 import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { aiPack, corePack, defineErrorsWith } from "../src/index.js";
 
-const pathOf = (file: string) =>
-  fileURLToPath(new URL(`../${file}`, import.meta.url));
-const read = (file: string) => readFileSync(pathOf(file), "utf8");
+/** The two ways to pass the lists, and the right code for each failure in each. */
+const ORDERS = [
+  {
+    order: "corePack, aiPack",
+    lists: [corePack, aiPack],
+    rightCode: {
+      "out of credit": "ai.provider.out_of_credits",
+      "too many requests": "http.rate_limited",
+      "server error": "http.server_error",
+      "could not connect": "net.unreachable",
+      dropped: "net.unreachable",
+      "dropped halfway": "net.unreachable",
+      "timed out": "request.timeout",
+      cancelled: "request.cancelled",
+      "something else": "internal.unknown",
+    },
+  },
+  {
+    order: "aiPack, corePack",
+    lists: [aiPack, corePack],
+    rightCode: {
+      "out of credit": "ai.provider.out_of_credits",
+      "too many requests": "ai.provider.rate_limited",
+      "server error": "ai.provider.server_error",
+      "could not connect": "net.unreachable",
+      dropped: "net.unreachable",
+      "dropped halfway": "net.unreachable",
+      "timed out": "ai.request.timeout",
+      cancelled: "ai.request.cancelled",
+      "something else": "internal.unknown",
+    },
+  },
+] as const;
 
-const RIGHT_CODE = {
-  "out of credit": "ai.provider.out_of_credits",
-  "too many requests": "http.rate_limited",
-  "server error": "http.server_error",
-  "could not connect": "net.unreachable",
-  dropped: "net.unreachable",
-  "dropped halfway": "net.unreachable",
-  "timed out": "request.timeout",
-  cancelled: "request.cancelled",
-} as const;
-
-interface Recorded {
+interface Failure {
   readonly library: string;
-  readonly happened: keyof typeof RIGHT_CODE;
+  readonly happened: keyof (typeof ORDERS)[number]["rightCode"];
   readonly error: unknown;
 }
 
 // The first line says which versions were recorded.
-const RECORDED: Recorded[] = read("test/fixtures/ai-errors.jsonl")
+const RECORDED: Failure[] = readFileSync(
+  new URL("fixtures/ai-errors.jsonl", import.meta.url),
+  "utf8",
+)
   .trim()
   .split("\n")
   .slice(1)
   .map((line) => JSON.parse(line));
 
-describe("the rules in the guide, on errors from today's AI libraries", () => {
-  let classify: (error: unknown) => string;
-  let codeForVercel: (error: unknown) => string;
+/**
+ * Written by hand: two more ways to be out of credit, then failures that share a
+ * number or some words with another one.
+ */
+const NOT_RECORDED: Failure[] = [
+  {
+    library: "OpenAI, with only its newer code",
+    happened: "out of credit",
+    error: { status: 429, code: "credit_balance_exhausted" },
+  },
+  {
+    library: "Vercel with OpenAI, and no second try",
+    happened: "out of credit",
+    error: { statusCode: 429, data: { error: { type: "insufficient_quota" } } },
+  },
+  {
+    // Google uses OpenAI's out-of-credit sentence for its limits per minute.
+    library: "Gemini, too many requests in a minute",
+    happened: "too many requests",
+    error: {
+      status: 429,
+      message:
+        "You exceeded your current quota, please check your plan and billing details. Please retry in 11.7s.",
+    },
+  },
+  {
+    library: "Anthropic, a 400 about something else",
+    happened: "something else",
+    error: {
+      status: 400,
+      type: "invalid_request_error",
+      message: "400 max_tokens: Field required",
+    },
+  },
+  {
+    library: "Vercel, a connection that took too long",
+    happened: "timed out",
+    error: {
+      name: "AI_RetryError",
+      message:
+        "Failed after 3 attempts. Last error: AI_APICallError: Cannot connect to API: Connect Timeout Error (attempted address: 192.0.2.1:443, timeout: 10000ms)",
+    },
+  },
+  {
+    library: "a server that answered, then lost its own connection",
+    happened: "server error",
+    error: { status: 500, message: "fetch failed" },
+  },
+  {
+    library: "a server that answered, then gave up",
+    happened: "server error",
+    error: { status: 500, message: "Request was aborted." },
+  },
+  ...[
+    "Database connection error.",
+    "Connection error in pool 3",
+    "Connection to postgres failed",
+    "Worker terminated",
+    "Terminated by signal 9",
+  ].map((message) => ({
+    library: `your own "${message}"`,
+    happened: "something else" as const,
+    error: new Error(message),
+  })),
+];
 
-  beforeAll(async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {}); // the example prints
-    const load = (file: string) => import(pathToFileURL(pathOf(file)).href);
-    classify = (await load("examples/your-app.mjs")).errors.classify;
-    codeForVercel = (await load("examples/vercel-ai.mjs")).codeFor;
-    vi.restoreAllMocks();
-  });
+it("has recorded errors to check", () => {
+  expect(RECORDED.length).toBeGreaterThan(30);
+});
 
-  it("has recorded errors to check", () => {
-    expect(RECORDED.length).toBeGreaterThan(30);
-  });
+describe.each(ORDERS)("$order", ({ lists, rightCode }) => {
+  const { classify } = defineErrorsWith({}, ...lists);
 
   it.each(RECORDED)("$library: $happened", ({ library, happened, error }) => {
-    const vercel = library.startsWith("ai,");
     // Vercel's library reports this one as an answer it could not read.
-    const unreadable = vercel && happened === "dropped halfway";
-    expect(vercel ? codeForVercel(error) : classify(error)).toBe(
-      unreadable ? "internal.unknown" : RIGHT_CODE[happened],
+    const unreadable =
+      library.startsWith("ai,") && happened === "dropped halfway";
+    expect(classify(error)).toBe(
+      rightCode[unreadable ? "something else" : happened],
     );
   });
 
-  it("does not blame the connection when a server answered", () => {
-    const failure = { status: 500, message: "Database connection error" };
-    expect(classify(failure)).toBe("http.server_error");
+  it.each(NOT_RECORDED)("$library: $happened", ({ happened, error }) => {
+    expect(classify(error)).toBe(rightCode[happened]);
   });
 
-  it("shows the code for Vercel's library in the guide", () => {
-    expect(read("docs/API.md")).toContain(read("examples/vercel-ai.mjs"));
+  it("tells a request you stopped from one that ran out of time", async () => {
+    const limit = AbortSignal.timeout(0);
+    await new Promise((stopped) => limit.addEventListener("abort", stopped));
+    expect(classify(limit.reason)).toBe(rightCode["timed out"]);
+    expect(classify(AbortSignal.abort().reason)).toBe(rightCode.cancelled);
+  });
+
+  it("lets a rule of your own claim any of them, even when it comes last", () => {
+    const own = { "app.own": { category: "app", match: () => true } };
+    const errors = defineErrorsWith({}, ...lists, own);
+    for (const { error } of RECORDED) {
+      expect(errors.classify(error)).toBe("app.own");
+    }
   });
 });

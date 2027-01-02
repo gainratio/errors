@@ -62,8 +62,7 @@ Put the code in your logs and the sentence on the screen. The last failure was
 not on either list, so it got a general message instead of a confusing one.
 
 In your own app, pass `classify` a failed response from `fetch`, the error `fetch`
-threw, or an error from an AI library. It mostly goes by the `status` number, which
-the OpenAI and Anthropic libraries both set.
+threw, or an error from an AI library. It mostly goes by the status number.
 [See everything it accepts](docs/API.md#what-you-can-pass-to-classify).
 
 "Add credits and try again" is meant for whoever pays for the AI account. If your
@@ -91,10 +90,11 @@ error messages, write them by hand. You don't need a library for that.
   next to your logger, or an error tracker such as Sentry.
 - It can't guess a cause that only your app knows about. Add a code and a rule
   for that.
-- It gets some failures wrong for now. When you are out of credit, OpenAI sends 429,
-  the same number as "too many requests", and Anthropic sends 400. Node has its own
-  words for a dropped connection. And a `fetch` that you cancel yourself says "timed
-  out". [Copy the rules that fix these](docs/API.md#fit-it-to-your-app).
+- Version 0.5.0 and older get some failures wrong. They call an OpenAI account with no
+  credit "too many requests", and a `fetch` you cancel yourself "timed out". An Anthropic
+  account with no credit, a connection lost in Node and most Vercel AI errors only get
+  the general message. From the next version on, these are right. Until then,
+  [copy these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
 - It does not make messages safe for HTML, so escape them where you show them.
   Never pass in a password or a key, because it can end up in the message or the
   JSON.

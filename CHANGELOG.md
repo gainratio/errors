@@ -9,6 +9,40 @@ From 0.2.2 on, release-please writes each entry from the conventional-commit
 messages merged since the last release (`feat:` under Added, `fix:` under
 Fixed). Entries up to 0.2.1 were written by hand.
 
+## Unreleased
+
+<!-- release-please puts the next version's entry below this. Move these notes into it. -->
+
+### Changed
+
+- **Two codes changed for some failures in `corePack` and `aiPack`. If you have an alert on
+  one of them, check it before you update.**
+
+  | What happened                      | Before              | Now                          |
+  | ---------------------------------- | ------------------- | ---------------------------- |
+  | Your OpenAI account has no credit  | `http.rate_limited` | `ai.provider.out_of_credits` |
+  | You cancelled the request yourself | `request.timeout`   | `request.cancelled`          |
+
+  If you pass `aiPack` first, they were `ai.provider.rate_limited` and
+  `ai.request.timeout`, and the second is now `ai.request.cancelled`. Its category changes
+  too, from `timeout` to `internal`.
+- If you stop slow requests with an `AbortController`, they now count as cancelled. Use
+  `AbortSignal.timeout(5000)` instead, and they count as timed out.
+
+### Fixed
+
+- These used to get the general code, `internal.unknown`, and now get the right one: an
+  Anthropic account with no credit, a lost connection in Node or in the OpenAI, Anthropic
+  and Vercel AI libraries, and most other errors from the Vercel AI library. If you copied
+  the rules for this from the guide, you can delete them.
+- `httpStatusOf` also reads `statusCode`, and it looks inside the error that the Vercel AI
+  library wraps after three tries. Every list now gets that status, including
+  `starterPack` and your own.
+- `classify` no longer throws on an error whose fields throw when they are read.
+- `problemFor` no longer gives a failure a 2xx status.
+
+`starterPack` keeps its old rules, so nothing else changes there.
+
 ## [0.5.0](https://github.com/gainratio/errors/compare/v0.4.0...v0.5.0) (2026-11-10)
 
 ### Added

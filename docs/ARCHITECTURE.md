@@ -47,7 +47,7 @@ It is thin glue over two existing standards, not a new framework:
 | --- | --- |
 | `src/registry.ts` | `defineErrors` / `defineErrorsWith`: merges catalog fragments, builds the rule tables, and returns the `Registry` (`classify`, `describe`, `toProblemDetails`, `problemFor`, `create`, `codes`, `has`, `get`). |
 | `src/starter-pack.ts` | The four ready-made catalogs: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
-| `src/raw.ts` | Duck-typing helpers that read `.status`, `.name`, and message text from any thrown value. |
+| `src/raw.ts` | Duck-typing helpers that read the status, the name, the message text, and an AI service's `type` and `code` from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, an `Error` subclass carrying `{ code, params, category }`. |
 | `src/types.ts` | All public types (`Catalog`, `CatalogEntry`, `Category`, `ProblemDetails`, ...). |
 | `src/index.ts` | The public export list. |
@@ -71,9 +71,14 @@ It is thin glue over two existing standards, not a new framework:
 
 ## How `classify` picks a code
 
-`classify` duck-types the raw failure (`.status`, `.name`, `.message` or
-`.body`) and runs the rules registered by the packs you actually composed. Four
-tiers, in this order. The first one that produces a code wins.
+`classify` duck-types the raw failure and runs the rules registered by the packs
+you actually composed. `src/raw.ts` does all the reading: the status (`.status` or
+`.statusCode`), the `.name`, the text (`.message` and `.body`), and the `type` and
+`code` an AI service gave. It also looks inside `lastError`, where the Vercel AI
+library puts the real error after three tries, so no rule has to. A field that
+throws when it is read counts as missing.
+
+Four tiers, in this order. The first one that produces a code wins.
 
 1. **`match` predicates**, highest `priority` first, registration order within
    a tie.
@@ -93,58 +98,66 @@ tiers, in this order. The first one that produces a code wins.
 
 `priority` fixes the order without reordering the object. It defaults to `0`,
 which is plain registration order. Higher runs earlier, and negative runs last.
-`corePack` marks its own two text-sniffing rules (`request.timeout`,
-`net.unreachable`) `priority: -10`, so they run behind every default-priority
-rule, including yours. See the [API guide](API.md#rule-order-and-priority) for
-an example.
+Every `match` rule in `corePack` and `aiPack` has `priority: -10`, so it runs behind
+every default-priority rule, including yours. See the
+[API guide](API.md#rule-order-and-priority) for an example.
 
 ## What each pack classifies
+
+This describes the next version. Version 0.5.0 and older don't have the rules for
+cancelled requests, for lost connections in Node, or for OpenAI and Anthropic accounts
+with no credit. The API guide links
+[rules you can copy](API.md#what-you-can-pass-to-classify) until you update.
 
 **`corePack`** (10 codes: `http.unauthorized`, `http.not_found`,
 `http.rate_limited`, `http.server_error`, `net.unreachable`, `request.timeout`,
 `request.cancelled`, `config.missing`, `config.invalid`, `internal.unknown`):
 
-| Raw failure                      | Code                |
-| -------------------------------- | ------------------- |
-| `status: 401` / `403`            | `http.unauthorized` |
-| `status: 404`                    | `http.not_found`    |
-| `status: 429`                    | `http.rate_limited` |
-| any `status` in `500–599`        | `http.server_error` |
-| `name: "AbortError"` / timed out | `request.timeout`   |
-| `"Failed to fetch"` (no status)  | `net.unreachable`   |
-| _(anything else)_                | the fallback code   |
+| Raw failure                                                   | Code                |
+| ------------------------------------------------------------- | ------------------- |
+| `status: 401` / `403`                                         | `http.unauthorized` |
+| `status: 404`                                                 | `http.not_found`    |
+| `status: 429`                                                 | `http.rate_limited` |
+| any `status` in `500–599`                                     | `http.server_error` |
+| `name: "TimeoutError"` / timed out                            | `request.timeout`   |
+| `name: "AbortError"` / `"Request was aborted"` (no status)    | `request.cancelled` |
+| `"Failed to fetch"`, `"fetch failed"` and the like (no status) | `net.unreachable`   |
+| _(anything else)_                                             | the fallback code   |
 
-The dropped-connection rule knows the wording of Chrome, Firefox, and Safari. Node
-says "fetch failed" or "terminated", and the AI libraries have words of their own. It
-does not know those yet, so they get the fallback code. A `fetch` you cancel yourself
-also throws an `AbortError`, so it gets the time-out message. The API guide has
-[rules for both](API.md#fit-it-to-your-app).
+The dropped-connection rule knows the wording of Chrome, Firefox, Safari, Node, and the
+OpenAI, Anthropic and Vercel AI libraries. An app may say "connection error" about its
+own database, so those words count only at the start, where the libraries put them. A
+connection that took too long to open is a time-out.
 
 **`aiPack`** (9 codes: `ai.config.no_key`, `ai.provider.unauthorized`,
 `ai.provider.out_of_credits`, `ai.provider.rate_limited`,
 `ai.provider.server_error`, `ai.model.unavailable`, `ai.request.timeout`,
 `ai.request.cancelled`, `ai.privacy.violation`):
 
-| Raw failure               | Code                         |
-| ------------------------- | ---------------------------- |
-| `status: 402`             | `ai.provider.out_of_credits` |
-| `status: 401` / `403`     | `ai.provider.unauthorized`   |
-| `status: 404`             | `ai.model.unavailable`       |
-| `status: 429`             | `ai.provider.rate_limited`   |
-| any `status` in `500–599` | `ai.provider.server_error`   |
-| timed out / aborted       | `ai.request.timeout`         |
+| Raw failure                                          | Code                         |
+| ---------------------------------------------------- | ---------------------------- |
+| `status: 402`, or no credit at OpenAI or Anthropic   | `ai.provider.out_of_credits` |
+| `status: 401` / `403`                                | `ai.provider.unauthorized`   |
+| `status: 404`                                        | `ai.model.unavailable`       |
+| `status: 429`                                        | `ai.provider.rate_limited`   |
+| any `status` in `500–599`                            | `ai.provider.server_error`   |
+| timed out                                            | `ai.request.timeout`         |
+| aborted                                              | `ai.request.cancelled`       |
 
-OpenAI sends 429 instead of 402 for an account with no credit, so that failure gets
-the "too many requests" message. Anthropic sends 400, so that one gets the fallback
-code. The API guide has [a rule for both](API.md#fit-it-to-your-app).
+OpenAI sends 429 both for an account with no credit and for too many requests. A `match`
+rule tells them apart by the error's `type` (`insufficient_quota`) or `code`
+(`credit_balance_exhausted`). Rules run before statuses, so it wins whichever pack comes
+first. It does not go by OpenAI's sentence, "You exceeded your current quota", because
+Google's Gemini uses the same one for its limits per minute. Anthropic sends 400 and
+says it only in words, so for that one the rule looks for "credit balance is too low".
 
 The code that registers a status first wins. With
 `defineErrorsWith({}, corePack, aiPack)`, `corePack` keeps 401, 403, 404, 429,
-the 5xx range, timeouts, and network drops, so `aiPack` only adds 402. With
-`defineErrorsWith({}, aiPack, corePack)`, the AI codes win those statuses
-instead. `aiPack` does not register `internal.unknown`, so on its own it needs
-`corePack` alongside it or a `fallbackCode` of its own, or `defineErrorsWith`
-throws `UnregisteredFallbackError`.
+the 5xx range, timeouts, cancelled requests, and network drops, so `aiPack` only
+adds "out of credit". With `defineErrorsWith({}, aiPack, corePack)`, the AI codes
+win those instead. `aiPack` does not register `internal.unknown`, so on its own it
+needs `corePack` alongside it or a `fallbackCode` of its own, or
+`defineErrorsWith` throws `UnregisteredFallbackError`.
 
 `aiPack`'s `ai.privacy.violation` ships no `match` rule. The old one
 string-matched the error name `"PrivacyViolationError"`, which tied the catalog
@@ -169,12 +182,13 @@ Its table: `401`/`403` → `ai.provider.unauthorized`, `402` →
 `ai.provider.out_of_credits`, `404` → `ai.model.unavailable`, `429` →
 `ai.provider.rate_limited`, `AbortError` → `ai.request.timeout`,
 `"Failed to fetch"` → `net.unreachable`, `PrivacyViolationError` →
-`ai.privacy.violation`. Its 5xx mapping is exactly four statuses: `500`, `502`,
-`503`, `504`. A `501`, `507`, `522` or `599` falls through to the fallback. That
-is deliberate, frozen, and asserted by a test, because the vendored copies ship
-that behaviour today. `corePack`'s `http.server_error` and `aiPack`'s
-`ai.provider.server_error` both claim the whole `[500, 599]` range instead, via
-`httpStatusRange`.
+`ai.privacy.violation`. It does not have the newer rules for Node, for cancelled
+requests, or for OpenAI and Anthropic credit. Its 5xx mapping is exactly four
+statuses: `500`, `502`, `503`, `504`. A `501`, `507`, `522` or `599` falls
+through to the fallback. That is deliberate, frozen, and asserted by a test,
+because the vendored copies ship that behaviour today. `corePack`'s
+`http.server_error` and `aiPack`'s `ai.provider.server_error` both claim the
+whole `[500, 599]` range instead, via `httpStatusRange`.
 
 Your catalog extends whichever pack you took: any entry's `httpStatus`,
 `httpStatusRange` or `match` predicate joins the same rule engine.
@@ -255,6 +269,8 @@ vulnerability.
 | --- | --- |
 | Every line and branch of the library is exercised | `pnpm test`, with coverage thresholds pinned at 100% statements / branches / functions / lines in [`vitest.config.ts`](../vitest.config.ts) |
 | The README example, the language example in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs [`examples/try.mjs`](../examples/try.mjs) and [`examples/languages.mjs`](../examples/languages.mjs) against `src/` and compares the code and the output byte for byte |
+| `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
+| `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
 | The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |
 | `starterPack` stays byte-identical for the repos that vendor it | [`test/vendored-consumer-compat.test.ts`](../test/vendored-consumer-compat.test.ts), [`test/starter-pack.test.ts`](../test/starter-pack.test.ts) |

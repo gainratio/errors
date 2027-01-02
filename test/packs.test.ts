@@ -155,6 +155,16 @@ describe("starterPack — frozen exactly as the vendored consumers have it", () 
     );
   });
 
+  it.each([
+    [new TypeError("fetch failed"), "internal.unknown"],
+    [new DOMException("Stopped", "AbortError"), "ai.request.timeout"],
+    [new Error("Request was aborted."), "internal.unknown"],
+    [{ status: 429, type: "insufficient_quota" }, "ai.provider.rate_limited"],
+  ])("keeps its old answer for %o", (failure, code) => {
+    // The other lists learned these. Its apps would change on their next update.
+    expect(defineErrors(starterPack).classify(failure)).toBe(code);
+  });
+
   it("keeps its privacy-core match rule and its four-status 5xx list", () => {
     expect(starterPack["ai.privacy.violation"].match).toBeTypeOf("function");
     expect(starterPack["ai.provider.server_error"].httpStatus).toEqual([

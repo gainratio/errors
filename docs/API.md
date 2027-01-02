@@ -43,9 +43,9 @@ neither one wins silently.
 
 Order matters when two lists know the same failure. The list you pass first wins.
 With `defineErrorsWith({}, corePack, aiPack)`, a 429 becomes `http.rate_limited` and a
-time-out becomes `request.timeout`. Only the 402 is left for `aiPack`. If a registry
-handles nothing but calls to an AI provider, put `aiPack` first. Then they become
-`ai.provider.rate_limited` and `ai.request.timeout`.
+time-out becomes `request.timeout`. Only "out of credit" is left for `aiPack`, and it
+wins in either order. If a registry handles nothing but calls to an AI provider, put
+`aiPack` first. Then they become `ai.provider.rate_limited` and `ai.request.timeout`.
 [Architecture](ARCHITECTURE.md#what-each-pack-classifies) lists everything the two share.
 
 ## Add your own codes
@@ -76,112 +76,42 @@ object to get the richest param typing.
 
 ## Fit it to your app
 
-An app that calls an AI service usually needs four changes to the ready-made
-lists:
-
-1. **Your own sentence.** "Add credits and try again" makes sense to you, but not to
-   a customer who can't add credits.
-2. **"Out of credit" from OpenAI and Anthropic.** Some services, such as OpenRouter
-   and DeepSeek, send status 402 for that, and the lists know 402. OpenAI sends 429,
-   the same number as "too many requests", and tells the two apart with a `type` and a
-   `code` ([its error page](https://platform.openai.com/docs/guides/error-codes)).
-   Anthropic sends 400 and the words "Your credit balance is too low".
-   ([Its credits page](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
-   shows the words, and [a bug report](https://github.com/anthropics/claude-code/issues/4208)
-   shows the number.)
-3. **A lost connection in Node.** Browsers say "Failed to fetch" or "Load failed", and
-   the lists know those. Node says "fetch failed" or "terminated", and the AI libraries
-   have words of their own, such as "Connection error."
-4. **A request you cancelled.** When your own code stops a `fetch`, for example because
-   the person left the page, the lists say it timed out. Leave this rule out if you also
-   use `AbortController` for your time limits, because the two then look the same.
-
-This file makes all four. Save it as `your-app.mjs` (it is also
-[`examples/your-app.mjs`](../examples/your-app.mjs)) and run `node your-app.mjs`:
+"Add credits and try again" makes sense to whoever pays for the AI account, but not to
+a customer who can't add credits. Keep the code and write your own sentence for it. Save
+this as `your-app.mjs` (it is also [`examples/your-app.mjs`](../examples/your-app.mjs))
+and run `node your-app.mjs`:
 
 ```js
-import {
-  aiPack,
-  corePack,
-  defineErrorsWith,
-  errorTextOf,
-} from "@gainratio/errors";
+import { aiPack, corePack, defineErrorsWith } from "@gainratio/errors";
 
-const unreachable = corePack["net.unreachable"];
-
-/** Is this in the failure's text? */
-const says = (failure, words) => words.test(errorTextOf(failure));
-
-export const errors = defineErrorsWith(
+const errors = defineErrorsWith(
   {},
   {
     ...corePack,
     ...aiPack,
     "ai.provider.out_of_credits": {
       ...aiPack["ai.provider.out_of_credits"],
-      // 1. Your own sentence, for people who can't add credits themselves.
+      // Your own sentence, for people who can't add credits themselves.
       en: "Our AI helper is unavailable right now. Please try again later.",
-      // 2. OpenAI sends 429 for this, and Anthropic sends 400.
-      match: (failure) =>
-        failure?.type === "insufficient_quota" ||
-        failure?.code === "credit_balance_exhausted" ||
-        says(failure, /credit balance is too low/i),
-    },
-    "net.unreachable": {
-      ...unreachable,
-      // 3. Node and the AI libraries have their own words for a lost connection.
-      match: (failure) =>
-        unreachable.match(failure) ||
-        (failure?.status === undefined &&
-          says(
-            failure,
-            /fetch failed|^terminated$|connection error|connection to .+ failed|cannot connect to API/i,
-          )),
-    },
-    "request.cancelled": {
-      ...corePack["request.cancelled"],
-      // 4. Your own code stopped the request.
-      match: (failure) =>
-        failure?.name === "AbortError" || says(failure, /request was aborted/i),
     },
   },
 );
 
-const failures = [
-  { status: 402 }, // no credit, at OpenRouter or DeepSeek
-  { status: 429, type: "insufficient_quota" }, // no credit, at OpenAI
-  { status: 400, message: "Your credit balance is too low" }, // at Anthropic
-  { status: 429 }, // really too many requests
-  new TypeError("fetch failed"), // the connection dropped, in Node
-  new DOMException("Stopped", "AbortError"), // you cancelled it
-];
+const code = errors.classify({ status: 402 }); // the AI account has no credit
 
-for (const failure of failures) {
-  const code = errors.classify(failure);
-  console.log(code.padEnd(28), errors.describe(code));
-}
+console.log(code);
+console.log(errors.describe(code));
 ```
 
 The real output:
 
 ```text
-ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
-ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
-ai.provider.out_of_credits   Our AI helper is unavailable right now. Please try again later.
-http.rate_limited            Too many requests. Wait a moment and try again.
-net.unreachable              Couldn't reach the server. Check your connection and try again.
-request.cancelled            The request was cancelled.
+ai.provider.out_of_credits
+Our AI helper is unavailable right now. Please try again later.
 ```
-
-Rules 2 to 4 are tested on the errors that the Anthropic, OpenAI and Vercel AI libraries
-threw in January 2027, recorded in
-[`ai-errors.jsonl`](../test/fixtures/ai-errors.jsonl). A small local server played the
-part of the AI services. We have not tried a real account with no credit.
 
 - **Keep it all in one object**, as above. If you pass your changes as a separate list,
   the same code is defined twice and you get a `DuplicateCodeError`.
-- **In TypeScript**, `failure` has the type `unknown`, so say what you expect:
-  `(failure as { type?: string } | null)?.type`.
 - **If your app has translation files**, you can put your sentence there instead, under
   the key `errors.ai.provider.out_of_credits`. See
   [Show errors in the user's language](#show-errors-in-the-users-language).
@@ -190,42 +120,47 @@ part of the AI services. We have not tried a real account with no credit.
 
 ## What you can pass to `classify`
 
-Pass it what went wrong. It looks at a number called `status`, at the error's `name`,
-and at the text in its `message` (or in `body`, if that is text). A plain string works
-too.
+Pass it what went wrong. It looks at the status number, at the error's `name`, and at the
+text in its `message` (or in `body`, if that is text). A plain string works too.
+
+**Version 0.5.0 and older get some of this wrong.** They call a request you cancelled a
+time-out, and an OpenAI account with no credit too many requests. They give the general
+message for a lost connection in Node, an Anthropic account with no credit, and most
+errors from the Vercel AI library. The next version gets them right, and the table below
+describes that one. Until you have it, copy
+[the rules that fix this](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
+You can delete them once you update.
 
 | What you have | What you get |
 | --- | --- |
 | The response from `fetch`, when `response.ok` is false | The code for its status, such as `http.not_found` for 404 |
-| The error `fetch` throws when the connection drops | `net.unreachable` in a browser. In Node, [add rule 3](#fit-it-to-your-app) |
+| The error `fetch` throws when the connection drops | `net.unreachable` |
 | A `fetch` that took too long | `request.timeout` |
-| A `fetch` you cancelled | `request.timeout` too, unless you [add rule 4](#fit-it-to-your-app) |
-| An error from the OpenAI or Anthropic library | The code for its status, and `request.timeout` when it took too long. For the rest, [add rules 2 to 4](#fit-it-to-your-app) |
-| An error from the Vercel AI SDK | The real error is inside it, so take it out first, as below |
+| A `fetch` you cancelled | `request.cancelled` |
+| An error from the OpenAI, Anthropic or Vercel AI library | The code for what happened: no credit, too many requests, a lost connection, and so on |
 | A status that is on neither list, such as 400 or 422 | `internal.unknown`, the general message |
 
-The Vercel AI SDK calls the number `statusCode`. After three tries it also puts the real
-error inside another one. This handles both (it is also
-[`examples/vercel-ai.mjs`](../examples/vercel-ai.mjs)):
+Three things to know:
 
-```js
-import { errors } from "./your-app.mjs";
+- **Your own time limit.** Set it with `fetch(url, { signal: AbortSignal.timeout(5000) })`.
+  If you stop a slow request with an `AbortController` instead, it looks the same as one
+  you cancelled.
+- **OpenAI or Anthropic through plain `fetch`.** When you have no credit, OpenAI sends
+  429, as for too many requests, and Anthropic sends 400, as for any bad request. Only
+  the answer itself says which it is, so pass that along too:
 
-/** The code for an error from the Vercel AI SDK. */
-export function codeFor(error) {
-  // It tries three times, then puts the real error in lastError.
-  const real = error.lastError ?? error;
-  return errors.classify({
-    name: real.name,
-    status: real.statusCode,
-    type: real.data?.error?.type,
-    message: real.message,
-  });
-}
-```
+  ```js
+  const { error } = await response.json();
+  errors.classify({ ...error, status: response.status });
+  ```
 
-One failure stays general with this library. If the connection drops halfway through an
-answer, it only says that it could not read the answer.
+- **A connection that drops halfway through an answer.** The Vercel AI library only says
+  that it could not read the answer, so you get the general message.
+
+We test this on the errors that the OpenAI, Anthropic and Vercel AI libraries threw in
+January 2027, recorded in [`ai-errors.jsonl`](../test/fixtures/ai-errors.jsonl). A small
+local server played the part of the AI services. We have not tried a real account with no
+credit.
 
 ## Classify a raw failure where it happens
 
@@ -408,6 +343,8 @@ errors.problemFor({ status: 422 });
 //      title: "Something went wrong. Try again.",
 //      status: 422 }
 ```
+
+It leaves out a 2xx, because that would call the failure a success.
 
 `status` comes from the entry's first `httpStatus`. Pass `{ status }` or
 `{ instance }` in the third argument to set them. Params become public fields in

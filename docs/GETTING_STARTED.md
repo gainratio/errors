@@ -31,8 +31,8 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  23 passed (23)
-      Tests  396 passed | 4 expected fail (400)
+ Test Files  24 passed (24)
+      Tests  500 passed (500)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
@@ -42,10 +42,8 @@ All files          |     100 |      100 |     100 |     100 |
 $ tsc -p tsconfig.build.json
 ```
 
-and an exit code of 0. The counts grow as tests are added. The 4 expected failures
-are the failures the README says it gets wrong, under "What it does not do". If you fix
-one, its test turns red to remind you to update the docs. The last step writes the build
-to `dist/`.
+and an exit code of 0. The counts grow as tests are added. The last step writes the
+build to `dist/`.
 
 To see the library do something, run the demo (~1.5s). It builds the package
 and runs [`examples/quickstart.mjs`](../examples/quickstart.mjs):
@@ -92,7 +90,7 @@ the same settings.
 | `src/canonical-error.ts` | `CanonicalError`, the error class `create` returns. |
 | `src/types.ts` | All public types. |
 | `src/index.ts` | The public export list. A new export must be added here. |
-| `test/` | One Vitest file per behaviour. `readme.contract.test.ts` checks that the README stays short and that its example output is real. `ai-errors.test.ts` runs the rules in the API guide on errors recorded from the AI libraries. To record them again, follow the note at the top of `fixtures/record-ai-errors.mjs`. |
+| `test/` | One Vitest file per behaviour. `readme.contract.test.ts` checks that the README stays short and that its example output is real. `ai-errors.test.ts` runs the ready-made lists on errors recorded from the AI libraries. To record them again, follow the note at the top of `fixtures/record-ai-errors.mjs`. |
 | `examples/` | Runnable scripts. `try.mjs` is the README example, `pnpm demo` runs `quickstart.mjs`, and the others are in the API guide. |
 | `locales/` | Spanish, Portuguese, and Hindi for the built-in codes (data, shipped in the package). |
 | `docs/` | [Architecture](ARCHITECTURE.md), the [API guide](API.md), this guide, and the interactive architecture map. |
