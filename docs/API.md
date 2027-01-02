@@ -120,15 +120,17 @@ Our AI helper is unavailable right now. Please try again later.
 
 ## What you can pass to `classify`
 
-Pass it what went wrong. It looks at the status number, at the error's `name`, and at the
-text in its `message` (or in `body`, if that is text). A plain string works too.
+Pass it what went wrong. It looks at the status number, at the error's `name`, `type` and
+`code`, and at the text in its `message` (or in `body`, if that is text). A plain string
+works too.
 
-**Version 0.5.0 and older get some of this wrong.** They call a request you cancelled a
-time-out, and an OpenAI account with no credit too many requests. They give the general
-message for a lost connection in Node, an Anthropic account with no credit, and most
-errors from the Vercel AI library. The next version gets them right, and the table below
-describes that one. Until you have it, copy
-[the rules that fix this](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
+**Version 0.5.0 and older get some of this wrong.** They say that a request you cancelled
+timed out, and that an OpenAI account with no credit sent too many requests. They give the
+general message for a lost connection in Node, an Anthropic account with no credit, and
+most errors from the Vercel AI library. Newer versions get them right, and the table below
+describes those. If you have an alert on `http.rate_limited` or `request.timeout`, check it
+before you update, because some of those failures get a new code. If you can't update yet,
+copy [the rules that fix this](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
 You can delete them once you update.
 
 | What you have | What you get |
@@ -136,7 +138,7 @@ You can delete them once you update.
 | The response from `fetch`, when `response.ok` is false | The code for its status, such as `http.not_found` for 404 |
 | The error `fetch` throws when the connection drops | `net.unreachable` |
 | A `fetch` that took too long | `request.timeout` |
-| A `fetch` you cancelled | `request.cancelled` |
+| A `fetch` you cancelled with `controller.abort()` | `request.cancelled` |
 | An error from the OpenAI, Anthropic or Vercel AI library | The code for what happened: no credit, too many requests, a lost connection, and so on |
 | A status that is on neither list, such as 400 or 422 | `internal.unknown`, the general message |
 
@@ -144,16 +146,12 @@ Three things to know:
 
 - **Your own time limit.** Set it with `fetch(url, { signal: AbortSignal.timeout(5000) })`.
   If you stop a slow request with an `AbortController` instead, it looks the same as one
-  you cancelled.
-- **OpenAI or Anthropic through plain `fetch`.** When you have no credit, OpenAI sends
-  429, as for too many requests, and Anthropic sends 400, as for any bad request. Only
-  the answer itself says which it is, so pass that along too:
-
-  ```js
-  const { error } = await response.json();
-  errors.classify({ ...error, status: response.status });
-  ```
-
+  you cancelled. In the OpenAI and Anthropic libraries, use their own `timeout` setting,
+  because they report every signal as a request you cancelled.
+- **A spending limit at OpenAI.** OpenAI can report this the same way as no credit. Then
+  you get `ai.provider.out_of_credits` too, but adding credits won't help. The error's
+  `code` says which one it is, such as `project_spend_limit_exceeded`
+  ([OpenAI's list](https://developers.openai.com/api/docs/guides/error-codes)).
 - **A connection that drops halfway through an answer.** The Vercel AI library only says
   that it could not read the answer, so you get the general message.
 
@@ -161,6 +159,40 @@ We test this on the errors that the OpenAI, Anthropic and Vercel AI libraries th
 January 2027, recorded in [`ai-errors.jsonl`](../test/fixtures/ai-errors.jsonl). A small
 local server played the part of the AI services. We have not tried a real account with no
 credit.
+
+### OpenAI or Anthropic through plain `fetch`
+
+When you have no credit, OpenAI sends 429, as for too many requests, and Anthropic sends
+400, as for any bad request. Only the answer itself says which it is, so pass that along
+too. This is [`examples/plain-fetch.mjs`](../examples/plain-fetch.mjs):
+
+```js
+import { aiPack, corePack, defineErrorsWith } from "@gainratio/errors";
+
+const errors = defineErrorsWith({}, corePack, aiPack);
+
+/** The code for a failed response from OpenAI or Anthropic. */
+export async function codeFor(response) {
+  const answer = await response.json().catch(() => null); // null if it isn't JSON
+  return errors.classify({ ...answer?.error, status: response.status });
+}
+
+// In your app this comes from fetch, and you check response.ok first.
+const response = Response.json(
+  { error: { type: "insufficient_quota" } },
+  { status: 429 },
+);
+
+console.log(errors.classify(response)); // the status alone
+console.log(await codeFor(response)); // the status and the answer
+```
+
+The real output:
+
+```text
+http.rate_limited
+ai.provider.out_of_credits
+```
 
 ## Classify a raw failure where it happens
 
@@ -344,7 +376,8 @@ errors.problemFor({ status: 422 });
 //      status: 422 }
 ```
 
-It leaves out a 2xx, because that would call the failure a success.
+If the failure came with a 2xx, `problemFor` leaves it out, so your API doesn't report a
+failure as a success.
 
 `status` comes from the entry's first `httpStatus`. Pass `{ status }` or
 `{ instance }` in the third argument to set them. Params become public fields in

@@ -104,10 +104,10 @@ every default-priority rule, including yours. See the
 
 ## What each pack classifies
 
-This describes the next version. Version 0.5.0 and older don't have the rules for
-cancelled requests, for lost connections in Node, or for OpenAI and Anthropic accounts
-with no credit. The API guide links
-[rules you can copy](API.md#what-you-can-pass-to-classify) until you update.
+Version 0.5.0 and older don't have the rules for cancelled requests, for lost connections
+in Node, or for OpenAI and Anthropic accounts with no credit. Newer versions do. If you
+can't update yet, the API guide links
+[rules you can copy](API.md#what-you-can-pass-to-classify).
 
 **`corePack`** (10 codes: `http.unauthorized`, `http.not_found`,
 `http.rate_limited`, `http.server_error`, `net.unreachable`, `request.timeout`,
@@ -149,7 +149,7 @@ rule tells them apart by the error's `type` (`insufficient_quota`) or `code`
 (`credit_balance_exhausted`). Rules run before statuses, so it wins whichever pack comes
 first. It does not go by OpenAI's sentence, "You exceeded your current quota", because
 Google's Gemini uses the same one for its limits per minute. Anthropic sends 400 and
-says it only in words, so for that one the rule looks for "credit balance is too low".
+says it only in words, so on a 400 the rule looks for "credit balance is too low".
 
 The code that registers a status first wins. With
 `defineErrorsWith({}, corePack, aiPack)`, `corePack` keeps 401, 403, 404, 429,
@@ -268,9 +268,9 @@ vulnerability.
 | Claim | Backed by |
 | --- | --- |
 | Every line and branch of the library is exercised | `pnpm test`, with coverage thresholds pinned at 100% statements / branches / functions / lines in [`vitest.config.ts`](../vitest.config.ts) |
-| The README example, the language example in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs [`examples/try.mjs`](../examples/try.mjs) and [`examples/languages.mjs`](../examples/languages.mjs) against `src/` and compares the code and the output byte for byte |
+| The README example, the runnable examples in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs each of those files in [`examples/`](../examples) against `src/` and compares the code and the output byte for byte |
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
-| `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
+| With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
 | The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |
 | `starterPack` stays byte-identical for the repos that vendor it | [`test/vendored-consumer-compat.test.ts`](../test/vendored-consumer-compat.test.ts), [`test/starter-pack.test.ts`](../test/starter-pack.test.ts) |

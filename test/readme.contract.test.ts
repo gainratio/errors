@@ -173,6 +173,11 @@ const RUNNABLE: ReadonlyArray<readonly [string, string, string]> = [
   ["docs/API.md", "## Fit it to your app", "examples/your-app.mjs"],
   [
     "docs/API.md",
+    "### OpenAI or Anthropic through plain `fetch`",
+    "examples/plain-fetch.mjs",
+  ],
+  [
+    "docs/API.md",
     "## Show errors in the user's language",
     "examples/languages.mjs",
   ],
@@ -255,25 +260,28 @@ describe("what the README says you can pass to classify", () => {
     // The guide as it was before the lists knew these, with the rules to copy.
     const rules =
       "](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app)";
+    const alert = /alert on `http\.rate_limited`\s+or\s+`request\.timeout`/;
     const limits = section("## What it does not do");
     for (const named of [/0\.5\.0/, /OpenAI/, /Anthropic/, /Vercel/, /Node/]) {
       expect(limits).toMatch(named);
     }
-    expect(limits).toContain(rules);
-    expect(readFileSync(join(ROOT, "docs/API.md"), "utf8")).toContain(rules);
+    for (const text of [
+      limits,
+      readFileSync(join(ROOT, "docs/API.md"), "utf8"),
+    ]) {
+      expect(text).toContain(rules);
+      expect(text).toMatch(alert);
+    }
   });
 
-  it("tells no credit from too many requests when you pass OpenAI's answer along", async () => {
-    // The two lines in docs/API.md for people who call OpenAI with plain fetch.
-    const response = Response.json(
-      { error: { type: "insufficient_quota", message: "No credit" } },
-      { status: 429 },
-    );
-    const { error } = (await response.json()) as { error: object };
-    expect(errors.classify({ ...error, status: response.status })).toBe(
-      "ai.provider.out_of_credits",
-    );
-  });
+  it.each(["README.md", "docs/API.md", "docs/ARCHITECTURE.md"])(
+    '%s does not say "the next version", which is wrong once it is out',
+    (doc) => {
+      // npm shows the README that was packed with a version. It can't be fixed later.
+      const text = readFileSync(join(ROOT, doc), "utf8");
+      expect(text).not.toMatch(/next\s+version/i);
+    },
+  );
 });
 
 /** Every translation that ships, by the name a reader knows it by. */

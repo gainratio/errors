@@ -29,45 +29,42 @@ const OUT_OF_CREDIT_REASONS: ReadonlySet<unknown> = new Set([
   "credit_balance_exhausted",
 ]);
 
-/** Anthropic sends a 400 and only says it in words. */
+/** Anthropic sends a 400, as for any bad request, and only says it in words. */
+const BAD_REQUEST = 400;
 const OUT_OF_CREDIT_TEXT = /credit balance is too low/i;
 
 /**
- * The priority of every `match` rule in `corePack` and `aiPack`. Most of them
- * look for words, which are last-resort heuristics, not evidence, so they run
- * BEHIND every default-priority rule — including a consumer's own. Without this,
- * `{ ...corePack, ...ownCodes }` would let the broad rule claim
- * `"db timeout after 30s"` before `db.query.timeout` ever ran.
+ * The priority of every `match` rule in `corePack` and `aiPack`, so a consumer's
+ * own rules run first. Most of these look for words, which are last-resort
+ * heuristics, not evidence. Without this, `{ ...corePack, ...ownCodes }` would
+ * let one of them claim `"db timeout after 30s"` before `db.query.timeout` ever
+ * ran.
  */
-const BROAD = -10;
+const AFTER_YOUR_RULES = -10;
 
-/** True when no server answered: the failure has no HTTP status. */
-const gotNoAnswer = (raw: unknown): boolean => httpStatusOf(raw) === undefined;
+const hasNoStatus = (raw: unknown): boolean => httpStatusOf(raw) === undefined;
 
-/** True for a request that ran out of time, however it was reported. */
 const isTimeoutFailure = (raw: unknown): boolean =>
   errorNameOf(raw) === "TimeoutError" || TIMEOUT_TEXT.test(errorTextOf(raw));
 
-/** True for a request the app stopped itself. */
 const isCancelledFailure = (raw: unknown): boolean =>
   errorNameOf(raw) === "AbortError" ||
-  (gotNoAnswer(raw) && CANCELLED_TEXT.test(errorTextOf(raw)));
+  (hasNoStatus(raw) && CANCELLED_TEXT.test(errorTextOf(raw)));
 
-/** True for a connection that failed in a browser. */
 const isUnreachableInBrowser = (raw: unknown): boolean =>
-  gotNoAnswer(raw) && BROWSER_NETWORK_TEXT.test(errorTextOf(raw));
+  hasNoStatus(raw) && BROWSER_NETWORK_TEXT.test(errorTextOf(raw));
 
-/** True for a connection that failed, anywhere, unless it just took too long. */
+/** A connection that took too long to open is a time-out, not a lost one. */
 const isUnreachableFailure = (raw: unknown): boolean =>
   isUnreachableInBrowser(raw) ||
-  (gotNoAnswer(raw) &&
+  (hasNoStatus(raw) &&
     !isTimeoutFailure(raw) &&
     NODE_NETWORK_TEXT.test(errorTextOf(raw)));
 
-/** True when the account at the AI service has no credit left. */
 const isOutOfCreditFailure = (raw: unknown): boolean =>
   serviceReasonsOf(raw).some((reason) => OUT_OF_CREDIT_REASONS.has(reason)) ||
-  OUT_OF_CREDIT_TEXT.test(errorTextOf(raw));
+  (httpStatusOf(raw) === BAD_REQUEST &&
+    OUT_OF_CREDIT_TEXT.test(errorTextOf(raw)));
 
 /**
  * The 18 original error codes (`ai.*`, `net.*`, `bundle.*`, `config.*`,
@@ -200,8 +197,8 @@ export const starterPack = {
  * Three properties `starterPack` does not have:
  * - `http.server_error` claims the WHOLE 5xx range via `httpStatusRange`, so
  *   501 / 507 / 522 / 599 do not fall through to the fallback.
- * - its `match` rules declare themselves broad (`priority: BROAD`), so your own
- *   rules win even when you spread this pack first.
+ * - its `match` rules run after yours (`priority: AFTER_YOUR_RULES`), even when
+ *   you spread this pack first.
  * - it knows Node's words for a lost connection, and it tells a request you
  *   cancelled from one that timed out.
  */
@@ -234,21 +231,21 @@ export const corePack = {
   "net.unreachable": {
     category: "network",
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "Couldn't reach the server. Check your connection and try again.",
     match: isUnreachableFailure,
   },
   "request.timeout": {
     category: "timeout",
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "The request timed out. Try again.",
     match: isTimeoutFailure,
   },
   "request.cancelled": {
     category: "internal",
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "The request was cancelled.",
     match: isCancelledFailure,
   },
@@ -298,7 +295,7 @@ export const aiPack = {
     category: "provider",
     httpStatus: [402],
     params: ["creditsLeft", "creditsTotal", "currency"],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "Your provider account is out of credits. Add credits and try again.",
     match: isOutOfCreditFailure,
   },
@@ -324,14 +321,14 @@ export const aiPack = {
   "ai.request.timeout": {
     category: "timeout",
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "The AI request timed out. Try again.",
     match: isTimeoutFailure,
   },
   "ai.request.cancelled": {
     category: "internal",
     params: [],
-    priority: BROAD,
+    priority: AFTER_YOUR_RULES,
     en: "The AI request was cancelled.",
     match: isCancelledFailure,
   },

@@ -2,7 +2,7 @@
 // really throw (fixtures/ai-errors.jsonl, recorded by fixtures/record-ai-errors.mjs).
 // A rule that misses a library's words goes red. New words need a new recording.
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { aiPack, corePack, defineErrorsWith } from "../src/index.js";
 
 /** The two ways to pass the lists, and the right code for each failure in each. */
@@ -114,12 +114,44 @@ const NOT_RECORDED: Failure[] = [
     "Connection to postgres failed",
     "Worker terminated",
     "Terminated by signal 9",
+    "Your credit balance is too low",
   ].map((message) => ({
     library: `your own "${message}"`,
     happened: "something else" as const,
     error: new Error(message),
   })),
 ];
+
+describe("the guide's example for plain fetch", () => {
+  const noCredit = "Your credit balance is too low";
+  const page = "<html>Bad gateway</html>";
+
+  let codeFor: (response: Response) => Promise<string>;
+  beforeAll(async () => {
+    const quiet = vi.spyOn(console, "log").mockReturnValue(); // the example prints
+    const file = new URL("../examples/plain-fetch.mjs", import.meta.url).href;
+    ({ codeFor } = await import(/* @vite-ignore */ file));
+    quiet.mockRestore();
+  });
+
+  it.each([
+    ["no credit at OpenAI", 429, { error: { type: "insufficient_quota" } }],
+    ["no credit at Anthropic", 400, { error: { message: noCredit } }],
+  ])("knows %s", async (_what, status, answer) => {
+    expect(await codeFor(Response.json(answer, { status }))).toBe(
+      "ai.provider.out_of_credits",
+    );
+  });
+
+  it.each([
+    ["a web page", new Response(page, { status: 502 })],
+    ["nothing", new Response(null, { status: 502 })],
+    ["null", Response.json(null, { status: 502 })],
+    ["an answer with no error in it", Response.json({}, { status: 502 })],
+  ])("goes by the status when the answer is %s", async (_what, response) => {
+    expect(await codeFor(response)).toBe("http.server_error");
+  });
+});
 
 it("has recorded errors to check", () => {
   expect(RECORDED.length).toBeGreaterThan(30);

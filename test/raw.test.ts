@@ -97,7 +97,9 @@ describe("strange input", () => {
     { timeout: WAIT_MS },
     (words) => {
       const text = words.repeat(HUGE / words.length);
-      expect(classify({ message: text, body: text })).toBe("internal.unknown");
+      const huge = { message: text, body: text };
+      expect(classify(huge)).toBe("internal.unknown");
+      expect(classify({ status: 400, ...huge })).toBe("internal.unknown");
       expect(classify(`connection to ${text}`)).toBe("internal.unknown");
     },
   );

@@ -62,7 +62,7 @@ Put the code in your logs and the sentence on the screen. The last failure was
 not on either list, so it got a general message instead of a confusing one.
 
 In your own app, pass `classify` a failed response from `fetch`, the error `fetch`
-threw, or an error from an AI library. It mostly goes by the status number.
+threw, or an error from an AI library.
 [See everything it accepts](docs/API.md#what-you-can-pass-to-classify).
 
 "Add credits and try again" is meant for whoever pays for the AI account. If your
@@ -82,24 +82,24 @@ customers will see it, [put your own sentence there](docs/API.md#fit-it-to-your-
 
 Use it when the same failure can show up on several screens, in your logs and in
 your API, and you want them all to agree. If your app only needs one or two
-error messages, write them by hand. You don't need a library for that.
+error messages, write them by hand.
 
 ## What it does not do
 
 - It does not log, retry, or report errors, and it never uses the network. Use it
   next to your logger, or an error tracker such as Sentry.
-- It can't guess a cause that only your app knows about. Add a code and a rule
-  for that.
-- Version 0.5.0 and older get some failures wrong. They call an OpenAI account with no
-  credit "too many requests", and a `fetch` you cancel yourself "timed out". An Anthropic
-  account with no credit, a connection lost in Node and most Vercel AI errors only get
-  the general message. From the next version on, these are right. Until then,
-  [copy these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
+- It can't guess a cause that only your app knows. Add a code and a rule for that.
+- It does not read the answer inside a `fetch` response. OpenAI and Anthropic only say
+  "no credit" there, so [pass that along too](docs/API.md#openai-or-anthropic-through-plain-fetch).
+- Version 0.5.0 and older get some failures wrong: no credit at OpenAI or Anthropic, a
+  `fetch` you cancel, a connection lost in Node, and most Vercel AI errors. Newer versions
+  get them right. If you have an alert on `http.rate_limited` or `request.timeout`, check
+  it before you update, because some of those failures get a new code. If you can't update
+  yet, [copy these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
 - It does not make messages safe for HTML, so escape them where you show them.
-  Never pass in a password or a key, because it can end up in the message or the
-  JSON.
-- We only test it in Node. Nothing in it needs Node, so it should work in a browser
-  too, but we don't test that.
+  Never pass in a password or a key: it can end up in the message or the JSON.
+- We only test it in Node. It should work in a browser too, because nothing in it
+  needs Node.
 - It is not at version 1.0 yet, so functions can still change between versions.
   Error codes do not get renamed.
 
