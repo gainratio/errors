@@ -2,7 +2,7 @@
   "name": "@gainratio/errors",
   "version": "0.5.0",
   "type": "module",
-  "description": "Show people the same clear message for the same problem, everywhere in your JavaScript or TypeScript app.",
+  "description": "A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.",
   "keywords": [
     "errors",
     "error-handling",

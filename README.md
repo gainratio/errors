@@ -1,6 +1,6 @@
 # @gainratio/errors
 
-Show people the same clear message for the same problem, everywhere in your JavaScript or TypeScript app.
+A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
 
 [![CI](https://github.com/gainratio/errors/actions/workflows/ci.yml/badge.svg)](https://github.com/gainratio/errors/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gainratio/errors)](https://www.npmjs.com/package/@gainratio/errors)
