@@ -50,6 +50,10 @@ Fixed). Entries up to 0.2.1 were written by hand.
   when Node gives up on it.
 - `classify` gives an error made with `create` or `new CanonicalError` its own code back,
   even if one of your rules matches it. Most of them used to get `internal.unknown`.
+- A list with a wrong `httpStatusRange`, `match`, `params` or `en`, such as
+  `httpStatusRange: 500` or `match: /closed/`, is refused when your app starts. The
+  `InvalidCatalogEntryError` names the code and the field. These used to get through, and
+  `classify` or `describe` crashed later. A field that is `null` counts as left out.
 - `httpStatusOf` also reads `statusCode`, and it looks inside the error that the Vercel AI
   library wraps after three tries. Every list now gets that status, including
   `starterPack` and your own.

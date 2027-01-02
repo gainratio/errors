@@ -1,8 +1,5 @@
-import {
-  CanonicalError,
-  DuplicateCodeError,
-  InvalidCatalogEntryError,
-} from "./canonical-error.js";
+import { CanonicalError, DuplicateCodeError } from "./canonical-error.js";
+import { assertEntryShape, own } from "./entry.js";
 import { canonicalCodeOf, httpStatusOf } from "./raw.js";
 import type {
   Catalog,
@@ -39,23 +36,6 @@ export class UnregisteredFallbackError extends Error {
     );
     this.name = "UnregisteredFallbackError";
   }
-}
-
-/**
- * Read an optional member as an OWN property only. Catalog entries and
- * `ProblemOptions` are caller-supplied plain objects, so a plain `obj.key` read
- * would fall through to `Object.prototype` — and if anything else in the host
- * process pollutes it, an attacker's value would silently become a match rule,
- * a status, or a wire member. An absent own member is simply `undefined`.
- */
-function own<T extends object, K extends keyof T>(
-  obj: T | null | undefined,
-  key: K,
-): T[K] | undefined {
-  // `null` is not in the types, but untyped callers passed it and `?.` took it.
-  return obj !== undefined && obj !== null && Object.hasOwn(obj, key)
-    ? obj[key]
-    : undefined;
 }
 
 /** Replace `{name}` placeholders in a default-English template. */
@@ -115,22 +95,6 @@ function buildStatusIndex(map: Catalog): Map<number, string> {
 }
 
 /**
- * `httpStatus` is a list. A bare number (`httpStatus: 408`) used to crash with
- * "own is not iterable" deep inside registry construction, and a non-integer
- * item (`["408"]`) made a rule that could never match. Both are rejected here,
- * naming the code, so the fix is obvious.
- */
-function assertHttpStatusList(code: string, entry: CatalogEntry): void {
-  const statuses: unknown = own(entry, "httpStatus");
-  if (statuses === undefined) return;
-  if (Array.isArray(statuses) && statuses.every(Number.isInteger)) return;
-  throw new InvalidCatalogEntryError(
-    code,
-    `httpStatus must be a list of whole-number HTTP statuses, like [408]. Got ${JSON.stringify(statuses)}.`,
-  );
-}
-
-/**
  * Merged catalogs have a null prototype, so a fragment's own `__proto__` code
  * becomes an own entry instead of rewriting the object's prototype, and no
  * `Object.prototype` member (`constructor`, `toString`, …) is ever reachable
@@ -141,7 +105,7 @@ function mergeCatalogs(fragments: readonly Catalog[]): Catalog {
   for (const fragment of fragments) {
     for (const [code, entry] of Object.entries(fragment)) {
       if (Object.hasOwn(merged, code)) throw new DuplicateCodeError(code);
-      assertHttpStatusList(code, entry);
+      assertEntryShape(code, entry);
       merged[code] = entry;
     }
   }

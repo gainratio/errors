@@ -31,8 +31,8 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  26 passed (26)
-      Tests  693 passed (693)
+ Test Files  27 passed (27)
+      Tests  711 passed (711)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
@@ -85,6 +85,7 @@ the same settings.
 | Path | What it is |
 | --- | --- |
 | `src/registry.ts` | The core: `defineErrors` / `defineErrorsWith`, and the `classify`, `describe`, `toProblemDetails`, and `create` methods. |
+| `src/entry.ts` | Reads the fields of one entry on a list, and refuses an entry with a wrong one. |
 | `src/starter-pack.ts` | The ready-made code lists: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
 | `src/raw.ts` | Helpers that safely read `.status`, `.name`, and message text from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, the error class `create` returns. |

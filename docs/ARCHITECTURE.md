@@ -46,6 +46,7 @@ It is thin glue over two existing standards, not a new framework:
 | File | What it does |
 | --- | --- |
 | `src/registry.ts` | `defineErrors` / `defineErrorsWith`: merges catalog fragments, builds the rule tables, and returns the `Registry` (`classify`, `describe`, `toProblemDetails`, `problemFor`, `create`, `codes`, `has`, `get`). |
+| `src/entry.ts` | Reads the fields of a catalog entry, and refuses an entry with a wrong one. |
 | `src/starter-pack.ts` | The four ready-made catalogs: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
 | `src/raw.ts` | Duck-typing helpers that read the status, the name, the message text, and an AI service's `type` and `code` from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, an `Error` subclass carrying `{ code, params, category }`. |
@@ -269,11 +270,12 @@ Dropped params still reach `describe` for title interpolation.
   at all (no network, no filesystem, no environment access). It only matches the
   values you pass in against the catalog you registered.
 - **What it refuses:** registering the same code twice across fragments throws
-  `DuplicateCodeError`. An `httpStatus` that is not a list of whole numbers
-  (`408` instead of `[408]`) throws `InvalidCatalogEntryError`, naming the code. A configured fallback code missing from your catalog
-  throws `UnregisteredFallbackError` at startup, rather than returning a code
-  your registry cannot describe. `toProblemDetails` drops hostile params (see
-  above) instead of putting them on the wire.
+  `DuplicateCodeError`. An entry whose `httpStatus`, `httpStatusRange`, `match`,
+  `params` or `en` has the wrong shape, such as `408` instead of `[408]`, throws
+  `InvalidCatalogEntryError`, naming the code and the field. A configured fallback code
+  missing from your catalog throws `UnregisteredFallbackError`, rather than returning a
+  code your registry cannot describe. All three happen when your app starts.
+  `toProblemDetails` drops hostile params (see above) instead of putting them on the wire.
 - **What it does not protect:** descriptions are interpolated, not escaped, so
   escape them at the render site if you put them in HTML. Params you pass become
   public members of the Problem Details body, so never put a secret in a param.
@@ -295,6 +297,7 @@ vulnerability.
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
 | The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
 | An error this library made keeps its code when `classify` meets it again | [`test/own-errors.test.ts`](../test/own-errors.test.ts) |
+| A list with a wrong field is refused at startup, naming the code and the field | [`test/entry-shape.test.ts`](../test/entry-shape.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
 | The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |
