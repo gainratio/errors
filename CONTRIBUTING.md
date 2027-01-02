@@ -66,8 +66,11 @@ Releasing is merging one pull request. Nobody tags or publishes by hand.
    `feat:` bumps the minor version, `fix:` the patch (while we are below 1.0,
    a breaking change bumps the minor). `docs:`, `chore:`, `ci:`, `test:`, and
    `refactor:` commits do not open a release on their own.
-3. Read the release PR. Its CI (`gate` and the secret scan) is started for it
-   automatically. When it is green, merge it.
+3. Read the release PR. Two things are done by hand, on its branch. Move the notes
+   under "Unreleased" in `CHANGELOG.md` into the new entry. And take out the remarks
+   for people on the old version: "From `<version>` on", and "Known problems in
+   `<version>`" with its test. `gate` stays red until those remarks are gone. CI
+   (`gate` and the secret scan) starts automatically. When it is green, merge it.
 4. That merge is the release. release-please tags `v<version>` on the merge
    commit and creates the GitHub release, then starts `publish.yml` at that
    tag. `publish.yml` re-runs the gate, packs the tarball, publishes it to npm

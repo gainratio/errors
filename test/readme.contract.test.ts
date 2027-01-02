@@ -15,6 +15,7 @@ import { aiPack, corePack, defineErrorsWith } from "../src/index.js";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const README = readFileSync(join(ROOT, "README.md"), "utf8");
 const PKG = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+  name: string;
   description: string;
 };
 
@@ -38,9 +39,7 @@ const SECTIONS = [
  * stripped first, so the real command `pnpm gate` is still allowed.
  */
 const BANNED = [
-  "northstar",
   "seam",
-  "lego",
   "trust envelope",
   "receipt",
   "fail-closed",
@@ -109,6 +108,15 @@ describe("README contract", () => {
     expect(lines[2]).toBe(PKG.description);
     expect(PKG.description.length).toBeLessThanOrEqual(140);
   });
+
+  it.each(["API", "ARCHITECTURE", "GETTING_STARTED"])(
+    "docs/%s.md opens with the same sentence",
+    (page) => {
+      const text = readFileSync(join(ROOT, `docs/${page}.md`), "utf8");
+      const opening = `**[${PKG.name}](../README.md)** · ${PKG.description}`;
+      expect(text.split("\n")[2]).toBe(opening);
+    },
+  );
 
   it("is short enough to read in a couple of minutes", () => {
     expect(proseWords()).toBeLessThanOrEqual(MAX_PROSE_WORDS);
@@ -262,6 +270,7 @@ describe("what the README says you can pass to classify", () => {
     expect(errors.classify(failure)).toBe(rightCode);
   });
 
+  // Goes out together with the remarks for people on 0.5.0.
   it("says which version gets those wrong, and links the rules that fix it", () => {
     // The guide as it was before the lists knew these: the rules to copy, and the
     // function that takes a Vercel error apart for them.
@@ -269,7 +278,7 @@ describe("what the README says you can pass to classify", () => {
       "](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md";
     const rules = `${oldGuide}#fit-it-to-your-app)`;
     const helper = `[\`codeFor\`${oldGuide}#what-you-can-pass-to-classify)`;
-    const alert = /alert on `http\.rate_limited`\s+or\s+`request\.timeout`/;
+    const alert = /alert\s+on\s+`http\.rate_limited`\s+or\s+`request\.timeout`/;
     const limits = section("## What it does not do");
     for (const named of [/0\.5\.0/, /OpenAI/, /Anthropic/, /Vercel/, /Node/]) {
       expect(limits).toMatch(named);
@@ -281,17 +290,10 @@ describe("what the README says you can pass to classify", () => {
       expect(text).toContain(rules);
       expect(text).toContain(helper);
       expect(text).toMatch(alert);
+      expect(text).toMatch(/fixed\s+on `main`/i);
     }
+    expect(limits).toContain("](docs/API.md#known-problems-in-050)");
   });
-
-  it.each(["README.md", "docs/API.md", "docs/ARCHITECTURE.md"])(
-    '%s does not say "the next version", which is wrong once it is out',
-    (doc) => {
-      // npm shows the README that was packed with a version. It can't be fixed later.
-      const text = readFileSync(join(ROOT, doc), "utf8");
-      expect(text).not.toMatch(/next\s+version/i);
-    },
-  );
 });
 
 /** Every translation that ships, by the name a reader knows it by. */

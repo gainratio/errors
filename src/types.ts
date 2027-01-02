@@ -58,7 +58,8 @@ export type TFunction = (
  * What `describe` accepts as its third argument: any `t(key, params)`. It is
  * wider than {@link TFunction} (every `TFunction` fits), so i18next's own `t`
  * and `getFixedT(lng)` can be passed as-is, without a wrapper or a cast, even
- * under `exactOptionalPropertyTypes`. `describe` always passes `params`.
+ * under `exactOptionalPropertyTypes`. `describe` always passes `params`: each value
+ * the code declares, with `…` for one that is missing.
  */
 export type Translator = (
   key: string,
@@ -72,7 +73,10 @@ export type MatchRule = (raw: unknown) => boolean;
 export interface CatalogEntry {
   /** UI/telemetry treatment bucket. */
   readonly category: Category;
-  /** The interpolation params this code's description may use. */
+  /**
+   * The values this code's sentence may use. Your translation function gets these,
+   * the ones the English uses, `count` and `context`, and no others.
+   */
   readonly params?: readonly string[];
   /**
    * Override the i18n key (defaults to `errors.<code>`). A namespaced key such
@@ -131,8 +135,8 @@ type ParamNamesOf<E> = E extends { readonly params: readonly (infer P)[] }
 
 /**
  * The typed params object for code `K` in catalog `C`: only the params the
- * entry declared, each optional (a missing param renders its placeholder-free
- * fallback). Codes with no declared params accept any/none.
+ * entry declared, each optional (a missing one shows as `…`). Codes with no
+ * declared params accept any/none.
  */
 export type ParamsFor<C extends Catalog, K extends keyof C> = [
   ParamNamesOf<C[K]>,
@@ -193,7 +197,10 @@ export interface Registry<C extends Catalog = Catalog> {
     options?: ProblemOptions,
   ): ProblemDetails;
 
-  /** Resolve the human text for a code via i18n, falling back to English. */
+  /**
+   * Resolve the human text for a code via i18n, falling back to English. Without a
+   * code, it is the text of the fallback code.
+   */
   describe<K extends keyof C & string>(
     code: K,
     params?: ParamsFor<C, K>,

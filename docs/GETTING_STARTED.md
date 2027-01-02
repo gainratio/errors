@@ -1,5 +1,7 @@
 # Getting started for developers
 
+**[@gainratio/errors](../README.md)** · A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
+
 This page is for people who want to change the library itself. It takes you from
 a fresh clone to a passing build and your first change. Every command below
 was run from a fresh clone on macOS with Node 24.16.0 and pnpm 11.5.0 on
@@ -31,8 +33,8 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  25 passed (25)
-      Tests  645 passed (645)
+ Test Files  28 passed (28)
+      Tests  779 passed (779)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
@@ -85,6 +87,8 @@ the same settings.
 | Path | What it is |
 | --- | --- |
 | `src/registry.ts` | The core: `defineErrors` / `defineErrorsWith`, and the `classify`, `describe`, `toProblemDetails`, and `create` methods. |
+| `src/entry.ts` | Reads the fields of one entry on a list, and refuses an entry with a wrong one. |
+| `src/sentence.ts` | Turns a code and its values into a sentence, translated or in English. |
 | `src/starter-pack.ts` | The ready-made code lists: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
 | `src/raw.ts` | Helpers that safely read `.status`, `.name`, and message text from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, the error class `create` returns. |

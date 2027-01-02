@@ -158,7 +158,7 @@
       "dot": "emerald",
       "title": "Deterministic classification",
       "items": [
-        "Priority matchers run first, then exact status, status range, and registered fallback",
+        "From 0.6.0 on, an error this library made keeps its code. For any other, priority matchers run first, then exact status, status range, and registered fallback",
         "Duplicate codes and invalid configured fallbacks fail at registry construction"
       ]
     },

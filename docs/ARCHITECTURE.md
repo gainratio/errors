@@ -1,8 +1,11 @@
 # Architecture
 
+**[@gainratio/errors](../README.md)** · A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
+
 This page explains how the library decides which code a failure gets, why it was
 built this way, and what the tests prove. You don't need any of it to use the
-library. For that, see the [API guide](API.md).
+library. For that, see the [API guide](API.md). This page describes the code on
+`main`. "From 0.6.0 on" means that 0.5.0, the version on npm, does something else.
 
 ## The short version
 
@@ -46,6 +49,8 @@ It is thin glue over two existing standards, not a new framework:
 | File | What it does |
 | --- | --- |
 | `src/registry.ts` | `defineErrors` / `defineErrorsWith`: merges catalog fragments, builds the rule tables, and returns the `Registry` (`classify`, `describe`, `toProblemDetails`, `problemFor`, `create`, `codes`, `has`, `get`). |
+| `src/entry.ts` | Reads the fields of a catalog entry, and refuses an entry with a wrong one. |
+| `src/sentence.ts` | Turns a code and its values into a sentence: your translation, or else the English. |
 | `src/starter-pack.ts` | The four ready-made catalogs: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
 | `src/raw.ts` | Duck-typing helpers that read the status, the name, the message text, and an AI service's `type` and `code` from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, an `Error` subclass carrying `{ code, params, category }`. |
@@ -78,7 +83,15 @@ you actually composed. `src/raw.ts` does all the reading: the status (`.status` 
 `lastError`, where the Vercel AI library puts the real error after three tries, so no
 rule has to. A field that throws when it is read counts as missing.
 
-Four tiers, in this order. The first one that produces a code wins.
+An error this library made already has a code. If that code is on your list, `classify`
+gives it back and runs no rules. It knows such an error by its `code` and `category`, not
+by its class, so one that a second copy of this package made counts too.
+
+*(From 0.6.0 on. Version 0.5.0 reads only `.status`, `.name`, `.message` and `.body`, crashes
+if one of them throws, and runs the rules on its own errors too.)*
+
+For everything else there are four tiers, in this order. The first one that produces a
+code wins.
 
 1. **`match` predicates**, highest `priority` first, registration order within
    a tie.
@@ -97,6 +110,7 @@ none.
 
 Words never beat an error status, 400 or higher, because an answer's words are often about
 something else. A 404 page may call `setTimeout(`, and a 401 may say "Session timeout".
+*(From 0.6.0 on. In 0.5.0 the word "timeout" beats every status.)*
 
 ### `priority`: getting out of the spread-order trap
 
@@ -113,10 +127,10 @@ every default-priority rule, including yours. See the
 
 ## What each pack classifies
 
-In version 0.5.0 and older, the word "timeout" beats an error status, and the rules for
-cancelled requests, for lost connections in Node, and for OpenAI and Anthropic accounts
-with no credit are missing. If you can't update yet, the API guide links
-[rules you can copy](API.md#what-you-can-pass-to-classify).
+*(The tables for `corePack` and `aiPack` are right from 0.6.0 on. In 0.5.0 the word "timeout"
+beats an error status, and the rules for cancelled requests, for connections that `fetch`
+loses in Node, and for OpenAI and Anthropic accounts with no credit are missing. Until you
+update, you can [copy those rules](API.md#known-problems-in-050).)*
 
 **`corePack`** (10 codes: `http.unauthorized`, `http.not_found`,
 `http.rate_limited`, `http.server_error`, `net.unreachable`, `request.timeout`,
@@ -134,13 +148,14 @@ with no credit are missing. If you can't update yet, the API guide links
 | _(anything else)_                                             | the fallback code   |
 
 Words count only when there is no error status. The dropped-connection rule
-knows the wording of Chrome, Firefox, Safari, Node, and the OpenAI, Anthropic and Vercel
-AI libraries. An app may say "connection error" about its own database, or "fetch
-failed: 404", so those words count only where the libraries put them. One case still
-gets the fallback code: an answer that breaks off midway in Firefox, or in Chrome when
-your app reads it piece by piece, such as a chat reply. They have other words for that,
-such as `"Error in input stream"` and `"network error"`. Safari says "Load failed",
-which the rule knows.
+knows the wording of Chrome, Firefox, Safari, `fetch` in Node, and the OpenAI, Anthropic and
+Vercel AI libraries. An app may say "connection error" about its own database, or "fetch
+failed: 404", so those words count only where the libraries put them. Two cases still get the
+fallback code. One is a connection lost by another client in Node, such as `http.get`, axios
+or got, so add a rule of your own for those. The other is an answer that breaks off midway in
+Firefox, or in Chrome when your app reads it piece by piece, such as a chat reply. They have
+other words for that, such as `"Error in input stream"` and `"network error"`. Safari says
+"Load failed", which the rule knows.
 
 A connection that took too long to open is a time-out. So is a server that never answers,
 when Node gives up on it. Node says so only in the `code` of the error's `cause`, such as
@@ -227,6 +242,23 @@ registration, naming the offending code. Opting into options is opting into the
 check. `defineErrors` keeps its old, lenient behaviour: fallback
 `internal.unknown`, no validation.
 
+## The values in a sentence
+
+`describe` only uses the values a code declares: the names in its `params`, and the ones in
+its English sentence. i18next looks for its own settings among the values, so a stray `lng`
+would switch the language, and a stray `defaultValue` would replace the English sentence. That
+is why `describe` ignores any other value, except for `count` and `context`: i18next picks the
+form of a translation by those two.
+
+A declared value that nobody gave becomes `…`, in the English and for your translation
+function. If the sentence ends with that gap after a colon, both go: "A required setting is
+missing: {field}." becomes "A required setting is missing." If i18next still leaves a
+`{{name}}` in its text, because the code doesn't declare that value, it becomes `…` as well.
+So nobody sees a raw `{field}`.
+
+*(From 0.6.0 on. Version 0.5.0 passes on every value, and leaves `{field}` where one is
+missing.)*
+
 ## The JSON body's safety rules
 
 `toProblemDetails(code, params, opts)` builds the RFC 9457 body.
@@ -256,7 +288,7 @@ Params often arrive straight from `JSON.parse`, so the body is also guarded:
   `"constructor"` or `"__proto__"` is simply unregistered, never an inherited
   `Object.prototype` member.
 
-Dropped params still reach `describe` for title interpolation.
+A param that is dropped from the body can still fill its place in the title.
 
 ## Security model
 
@@ -264,11 +296,12 @@ Dropped params still reach `describe` for title interpolation.
   at all (no network, no filesystem, no environment access). It only matches the
   values you pass in against the catalog you registered.
 - **What it refuses:** registering the same code twice across fragments throws
-  `DuplicateCodeError`. An `httpStatus` that is not a list of whole numbers
-  (`408` instead of `[408]`) throws `InvalidCatalogEntryError`, naming the code. A configured fallback code missing from your catalog
-  throws `UnregisteredFallbackError` at startup, rather than returning a code
-  your registry cannot describe. `toProblemDetails` drops hostile params (see
-  above) instead of putting them on the wire.
+  `DuplicateCodeError`. An entry with a field of the wrong shape, such as
+  `httpStatus: 408` instead of `[408]`, throws `InvalidCatalogEntryError`, naming the code
+  and the field *(from 0.6.0 on; 0.5.0 only checks `httpStatus`)*. A configured fallback
+  code missing from your catalog throws `UnregisteredFallbackError`, rather than returning a
+  code your registry cannot describe. All three happen when your app starts.
+  `toProblemDetails` drops hostile params (see above) instead of putting them on the wire.
 - **What it does not protect:** descriptions are interpolated, not escaped, so
   escape them at the render site if you put them in HTML. Params you pass become
   public members of the Problem Details body, so never put a secret in a param.
@@ -289,6 +322,9 @@ vulnerability.
 | The README example, the runnable examples in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs each of those files in [`examples/`](../examples) against `src/` and compares the code and the output byte for byte |
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
 | The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
+| An error this library made keeps its code when `classify` meets it again | [`test/own-errors.test.ts`](../test/own-errors.test.ts) |
+| A value nobody gave never shows up as `{field}`, in any of the four languages, and i18next gets no value the code doesn't declare, except `count` and `context` | [`test/sentence-values.test.ts`](../test/sentence-values.test.ts) |
+| A list with a wrong field is refused at startup, naming the code and the field | [`test/entry-shape.test.ts`](../test/entry-shape.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
 | The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |

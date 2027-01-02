@@ -36,10 +36,10 @@ export class DuplicateCodeError extends Error {
 }
 
 /**
- * Thrown by `defineErrors` / `defineErrorsWith` when a catalog entry has the
- * wrong shape, e.g. `httpStatus: 408` instead of `httpStatus: [408]`. Caught at
- * definition time so a typo never becomes a crash deep inside `classify` or a
- * rule that silently never matches.
+ * Thrown by `defineErrors` / `defineErrorsWith` when a field of a catalog entry
+ * has the wrong shape, e.g. `httpStatus: 408` instead of `httpStatus: [408]`.
+ * Caught at definition time so a typo never becomes a crash deep inside
+ * `classify` or a rule that silently never matches.
  */
 export class InvalidCatalogEntryError extends Error {
   /** The code whose entry is malformed. */

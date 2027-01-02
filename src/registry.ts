@@ -1,9 +1,7 @@
-import {
-  CanonicalError,
-  DuplicateCodeError,
-  InvalidCatalogEntryError,
-} from "./canonical-error.js";
-import { httpStatusOf } from "./raw.js";
+import { CanonicalError, DuplicateCodeError } from "./canonical-error.js";
+import { assertEntryShape, own } from "./entry.js";
+import { canonicalCodeOf, httpStatusOf } from "./raw.js";
+import { sentenceFor } from "./sentence.js";
 import type {
   Catalog,
   CatalogEntry,
@@ -20,7 +18,6 @@ import type {
 
 /** The last-resort code a registry uses when it configures no other. */
 export const DEFAULT_FALLBACK_CODE = "internal.unknown";
-const PLACEHOLDER = /\{(\w+)\}/g;
 
 /**
  * Thrown by `defineErrorsWith` when the fallback code is not registered in the
@@ -39,33 +36,6 @@ export class UnregisteredFallbackError extends Error {
     );
     this.name = "UnregisteredFallbackError";
   }
-}
-
-/**
- * Read an optional member as an OWN property only. Catalog entries and
- * `ProblemOptions` are caller-supplied plain objects, so a plain `obj.key` read
- * would fall through to `Object.prototype` — and if anything else in the host
- * process pollutes it, an attacker's value would silently become a match rule,
- * a status, or a wire member. An absent own member is simply `undefined`.
- */
-function own<T extends object, K extends keyof T>(
-  obj: T | null | undefined,
-  key: K,
-): T[K] | undefined {
-  // `null` is not in the types, but untyped callers passed it and `?.` took it.
-  return obj !== undefined && obj !== null && Object.hasOwn(obj, key)
-    ? obj[key]
-    : undefined;
-}
-
-/** Replace `{name}` placeholders in a default-English template. */
-function interpolate(
-  template: string,
-  params: Record<string, ParamValue>,
-): string {
-  return template.replace(PLACEHOLDER, (match, name: string) =>
-    Object.hasOwn(params, name) ? String(params[name]) : match,
-  );
 }
 
 interface Matcher {
@@ -115,22 +85,6 @@ function buildStatusIndex(map: Catalog): Map<number, string> {
 }
 
 /**
- * `httpStatus` is a list. A bare number (`httpStatus: 408`) used to crash with
- * "own is not iterable" deep inside registry construction, and a non-integer
- * item (`["408"]`) made a rule that could never match. Both are rejected here,
- * naming the code, so the fix is obvious.
- */
-function assertHttpStatusList(code: string, entry: CatalogEntry): void {
-  const statuses: unknown = own(entry, "httpStatus");
-  if (statuses === undefined) return;
-  if (Array.isArray(statuses) && statuses.every(Number.isInteger)) return;
-  throw new InvalidCatalogEntryError(
-    code,
-    `httpStatus must be a list of whole-number HTTP statuses, like [408]. Got ${JSON.stringify(statuses)}.`,
-  );
-}
-
-/**
  * Merged catalogs have a null prototype, so a fragment's own `__proto__` code
  * becomes an own entry instead of rewriting the object's prototype, and no
  * `Object.prototype` member (`constructor`, `toString`, …) is ever reachable
@@ -141,7 +95,7 @@ function mergeCatalogs(fragments: readonly Catalog[]): Catalog {
   for (const fragment of fragments) {
     for (const [code, entry] of Object.entries(fragment)) {
       if (Object.hasOwn(merged, code)) throw new DuplicateCodeError(code);
-      assertHttpStatusList(code, entry);
+      assertEntryShape(code, entry);
       merged[code] = entry;
     }
   }
@@ -294,10 +248,13 @@ function createRegistry<C extends Catalog>(
   }
 
   /**
-   * Precedence, in order: `match` predicates (by priority, then registration),
-   * the exact `httpStatus` table, then `httpStatusRange`, then the fallback.
+   * An error this library made keeps its code. For any other, in order: `match`
+   * predicates (by priority, then registration), the exact `httpStatus` table,
+   * then `httpStatusRange`, then the fallback.
    */
   function classify(raw: unknown): ErrorCode {
+    const kept = canonicalCodeOf(raw);
+    if (kept !== undefined && Object.hasOwn(map, kept)) return kept;
     for (const { code, match } of matchers) {
       if (match(raw)) return code;
     }
@@ -310,20 +267,9 @@ function createRegistry<C extends Catalog>(
   }
 
   function describe(code: ErrorCode, params?: Params, t?: Translator): string {
-    const entry = entryOf(code);
-    const values: Record<string, ParamValue> = { ...(params ?? {}) };
-    const key = own(entry, "i18nKey") ?? `errors.${code}`;
-    if (t) {
-      const localized = t(key, values);
-      // i18next answers a miss with the key itself, and for a namespaced key
-      // ("errors:device.unsupported") with the key WITHOUT its namespace. Both
-      // are misses: the English below is better than a raw key on screen. A
-      // translation whose text is exactly that bare key counts as a miss too.
-      const bare = key.slice(key.indexOf(":") + 1);
-      if (localized !== key && localized !== bare) return localized;
-    }
-    const template = own(entry, "en");
-    return template === undefined ? code : interpolate(template, values);
+    // Plain JavaScript such as describe(error.code), for an error that has none.
+    const shown = code || fallbackCode;
+    return sentenceFor(shown, entryOf(shown), params, t);
   }
 
   function toProblemDetails(

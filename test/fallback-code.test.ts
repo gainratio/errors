@@ -52,6 +52,13 @@ describe("fallback code — configurable per registry", () => {
     expect(registry.describe(code)).not.toBe(code);
   });
 
+  it("describes a missing code with it", () => {
+    const answer: { code?: string } = {};
+    expect(registry.describe(answer.code as string)).toBe(
+      "Something went wrong with your order.",
+    );
+  });
+
   it("puts a describable title on the wire, not the bare code", () => {
     const problem = registry.toProblemDetails(registry.classify(null));
     expect(problem.type).toBe("shop.unknown");

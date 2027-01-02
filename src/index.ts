@@ -1,5 +1,6 @@
 /**
- * @gainratio/errors — canonical error glue.
+ * @gainratio/errors. A JavaScript and TypeScript library that shows people the same
+ * clear message for the same problem, everywhere in your app.
  *
  * Register a per-app catalog of codes, classify raw failures into those codes,
  * describe them via your own i18next, and serialize to RFC 9457 Problem Details.
