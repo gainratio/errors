@@ -171,6 +171,7 @@ describe("README contract", () => {
 const RUNNABLE: ReadonlyArray<readonly [string, string, string]> = [
   ["README.md", "## Try it", "examples/try.mjs"],
   ["docs/API.md", "## Fit it to your app", "examples/your-app.mjs"],
+  ["docs/API.md", "### Your own time limit", "examples/time-limit.mjs"],
   [
     "docs/API.md",
     "### OpenAI or Anthropic through plain `fetch`",
@@ -243,6 +244,11 @@ describe("what the README says you can pass to classify", () => {
       "net.unreachable",
     ],
     [
+      "a page that says timeout",
+      { status: 404, message: "<script>setTimeout(reload)</script>" },
+      "http.not_found",
+    ],
+    [
       "a fetch you cancelled yourself",
       new DOMException("This operation was aborted", "AbortError"),
       "request.cancelled",
@@ -257,9 +263,12 @@ describe("what the README says you can pass to classify", () => {
   });
 
   it("says which version gets those wrong, and links the rules that fix it", () => {
-    // The guide as it was before the lists knew these, with the rules to copy.
-    const rules =
-      "](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app)";
+    // The guide as it was before the lists knew these: the rules to copy, and the
+    // function that takes a Vercel error apart for them.
+    const oldGuide =
+      "](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md";
+    const rules = `${oldGuide}#fit-it-to-your-app)`;
+    const helper = `[\`codeFor\`${oldGuide}#what-you-can-pass-to-classify)`;
     const alert = /alert on `http\.rate_limited`\s+or\s+`request\.timeout`/;
     const limits = section("## What it does not do");
     for (const named of [/0\.5\.0/, /OpenAI/, /Anthropic/, /Vercel/, /Node/]) {
@@ -270,6 +279,7 @@ describe("what the README says you can pass to classify", () => {
       readFileSync(join(ROOT, "docs/API.md"), "utf8"),
     ]) {
       expect(text).toContain(rules);
+      expect(text).toContain(helper);
       expect(text).toMatch(alert);
     }
   });

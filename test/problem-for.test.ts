@@ -34,10 +34,12 @@ describe("problemFor preserves the observed status", () => {
     expect(errors.problemFor({ message: "boom" }).status).toBeUndefined();
   });
 
-  it.each([200, 299])("omits a %i, which means success", (statusCode) => {
-    // What the Vercel AI SDK throws when the connection drops halfway.
-    const message = "Failed to process successful response";
-    expect(errors.problemFor({ statusCode, message }).status).toBeUndefined();
+  it.each([
+    { statusCode: 200 }, // the Vercel AI SDK, when the connection drops halfway
+    { status: 200 },
+    { status: 299 },
+  ])("omits the status of %o, which means success", (failure) => {
+    expect(errors.problemFor(failure).status).toBeUndefined();
   });
 
   it.each([199, 300])("keeps a %i", (status) => {

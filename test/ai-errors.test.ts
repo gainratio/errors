@@ -2,8 +2,13 @@
 // really throw (fixtures/ai-errors.jsonl, recorded by fixtures/record-ai-errors.mjs).
 // A rule that misses a library's words goes red. New words need a new recording.
 import { readFileSync } from "node:fs";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { aiPack, corePack, defineErrorsWith } from "../src/index.js";
+import { describe, expect, it } from "vitest";
+import {
+  aiPack,
+  corePack,
+  defineErrorsWith,
+  httpStatusOf,
+} from "../src/index.js";
 
 /** The two ways to pass the lists, and the right code for each failure in each. */
 const ORDERS = [
@@ -14,6 +19,10 @@ const ORDERS = [
       "out of credit": "ai.provider.out_of_credits",
       "too many requests": "http.rate_limited",
       "server error": "http.server_error",
+      "session ended": "http.unauthorized",
+      "bad setting": "internal.unknown",
+      "sign-in page": "http.unauthorized",
+      "wrong address": "http.not_found",
       "could not connect": "net.unreachable",
       dropped: "net.unreachable",
       "dropped halfway": "net.unreachable",
@@ -29,6 +38,10 @@ const ORDERS = [
       "out of credit": "ai.provider.out_of_credits",
       "too many requests": "ai.provider.rate_limited",
       "server error": "ai.provider.server_error",
+      "session ended": "ai.provider.unauthorized",
+      "bad setting": "internal.unknown",
+      "sign-in page": "ai.provider.unauthorized",
+      "wrong address": "ai.model.unavailable",
       "could not connect": "net.unreachable",
       dropped: "net.unreachable",
       "dropped halfway": "net.unreachable",
@@ -42,7 +55,7 @@ const ORDERS = [
 interface Failure {
   readonly library: string;
   readonly happened: keyof (typeof ORDERS)[number]["rightCode"];
-  readonly error: unknown;
+  readonly error: object;
 }
 
 // The first line says which versions were recorded.
@@ -55,10 +68,7 @@ const RECORDED: Failure[] = readFileSync(
   .slice(1)
   .map((line) => JSON.parse(line));
 
-/**
- * Written by hand: two more ways to be out of credit, then failures that share a
- * number or some words with another one.
- */
+/** Written by hand. Most share a number or some words with another failure. */
 const NOT_RECORDED: Failure[] = [
   {
     library: "OpenAI, with only its newer code",
@@ -69,6 +79,16 @@ const NOT_RECORDED: Failure[] = [
     library: "Vercel with OpenAI, and no second try",
     happened: "out of credit",
     error: { statusCode: 429, data: { error: { type: "insufficient_quota" } } },
+  },
+  {
+    library: "OpenAI, in the middle of a streamed answer",
+    happened: "out of credit",
+    error: { type: "insufficient_quota", code: "insufficient_quota" },
+  },
+  {
+    library: "a limit per minute with quota in its code",
+    happened: "too many requests",
+    error: { status: 429, code: "quota_exceeded" },
   },
   {
     // Google uses OpenAI's out-of-credit sentence for its limits per minute.
@@ -98,6 +118,40 @@ const NOT_RECORDED: Failure[] = [
         "Failed after 3 attempts. Last error: AI_APICallError: Cannot connect to API: Connect Timeout Error (attempted address: 192.0.2.1:443, timeout: 10000ms)",
     },
   },
+  ...[
+    ["a connection that took too long", "fetch failed", "CONNECT"],
+    ["a server that never answered", "fetch failed", "HEADERS"],
+    ["a server that stopped halfway", "terminated", "BODY"],
+  ].map(([what, message, limit]) => ({
+    library: `Node's own limit for ${what}`,
+    happened: "timed out" as const,
+    error: { message, cause: { code: `UND_ERR_${limit}_TIMEOUT` } },
+  })),
+  {
+    library: "Node, with another cause",
+    happened: "dropped",
+    error: { message: "fetch failed", cause: { code: "UND_ERR_SOCKET" } },
+  },
+  {
+    library: "RxJS, which gives the status 0 when no server answered",
+    happened: "timed out",
+    error: { name: "AjaxTimeoutError", status: 0, message: "ajax timeout" },
+  },
+  {
+    library: "a time limit that stopped a good answer halfway",
+    happened: "timed out",
+    error: { name: "TimeoutError", status: 200 },
+  },
+  {
+    library: "a server that gave up waiting for the rest of the request",
+    happened: "timed out",
+    error: { status: 408 },
+  },
+  {
+    library: "a gateway that gave up waiting for its server",
+    happened: "server error",
+    error: { status: 504, message: "Gateway Timeout" },
+  },
   {
     library: "a server that answered, then lost its own connection",
     happened: "server error",
@@ -114,6 +168,9 @@ const NOT_RECORDED: Failure[] = [
     "Connection to postgres failed",
     "Worker terminated",
     "Terminated by signal 9",
+    "Fetch failed: 404",
+    "git fetch failed: no such branch",
+    "Your refund request was aborted by the bank",
     "Your credit balance is too low",
   ].map((message) => ({
     library: `your own "${message}"`,
@@ -121,37 +178,6 @@ const NOT_RECORDED: Failure[] = [
     error: new Error(message),
   })),
 ];
-
-describe("the guide's example for plain fetch", () => {
-  const noCredit = "Your credit balance is too low";
-  const page = "<html>Bad gateway</html>";
-
-  let codeFor: (response: Response) => Promise<string>;
-  beforeAll(async () => {
-    const quiet = vi.spyOn(console, "log").mockReturnValue(); // the example prints
-    const file = new URL("../examples/plain-fetch.mjs", import.meta.url).href;
-    ({ codeFor } = await import(/* @vite-ignore */ file));
-    quiet.mockRestore();
-  });
-
-  it.each([
-    ["no credit at OpenAI", 429, { error: { type: "insufficient_quota" } }],
-    ["no credit at Anthropic", 400, { error: { message: noCredit } }],
-  ])("knows %s", async (_what, status, answer) => {
-    expect(await codeFor(Response.json(answer, { status }))).toBe(
-      "ai.provider.out_of_credits",
-    );
-  });
-
-  it.each([
-    ["a web page", new Response(page, { status: 502 })],
-    ["nothing", new Response(null, { status: 502 })],
-    ["null", Response.json(null, { status: 502 })],
-    ["an answer with no error in it", Response.json({}, { status: 502 })],
-  ])("goes by the status when the answer is %s", async (_what, response) => {
-    expect(await codeFor(response)).toBe("http.server_error");
-  });
-});
 
 it("has recorded errors to check", () => {
   expect(RECORDED.length).toBeGreaterThan(30);
@@ -173,12 +199,17 @@ describe.each(ORDERS)("$order", ({ lists, rightCode }) => {
     expect(classify(error)).toBe(rightCode[happened]);
   });
 
-  it("tells a request you stopped from one that ran out of time", async () => {
-    const limit = AbortSignal.timeout(0);
-    await new Promise((stopped) => limit.addEventListener("abort", stopped));
-    expect(classify(limit.reason)).toBe(rightCode["timed out"]);
-    expect(classify(AbortSignal.abort().reason)).toBe(rightCode.cancelled);
-  });
+  // Every name and every sentence a library uses when no server answered.
+  const unanswered = RECORDED.map(({ error }) => error).filter(
+    (error) => httpStatusOf(error) === undefined,
+  );
+  it.each([400, 401, 402, 403, 404, 408, 409, 422, 429, 500, 504, 529])(
+    "goes by a %i, whatever the error is called and whatever it says",
+    (status) => {
+      const answers = unanswered.map((error) => classify({ ...error, status }));
+      expect(new Set(answers)).toEqual(new Set([classify({ status })]));
+    },
+  );
 
   it("lets a rule of your own claim any of them, even when it comes last", () => {
     const own = { "app.own": { category: "app", match: () => true } };

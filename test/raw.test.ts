@@ -68,6 +68,7 @@ describe("strange input", () => {
     ["a wrapper around nothing", { lastError: null, data: null }],
     ["a wrapper around text", { lastError: "gone", data: "gone" }],
     ["a wrapper around an object that throws", { lastError: unreadable }],
+    ["a failure caused by an object that throws", { cause: unreadable }],
     ["an answer with an empty error", { data: { error: null } }],
     ["a wrapper around itself", loop],
   ])("%s gets the general code", (_what, raw) => {
@@ -88,7 +89,8 @@ describe("strange input", () => {
   it.each([
     "connection to ",
     "cannot connect to ",
-    "fetch ",
+    ": fetch failed ",
+    "request ",
     "timed ",
     "credit balance is ",
     "x",

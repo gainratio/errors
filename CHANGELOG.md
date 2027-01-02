@@ -15,23 +15,27 @@ Fixed). Entries up to 0.2.1 were written by hand.
 
 ### Changed
 
-- **Two codes changed for some failures in `corePack` and `aiPack`. If you have an alert on
-  one of them, check it before you update.**
+- **Some failures get a new code in `corePack` and `aiPack`. If you have an alert on
+  `http.rate_limited` or `request.timeout`, check it before you update.**
 
-  | What happened                      | Before              | Now                          |
-  | ---------------------------------- | ------------------- | ---------------------------- |
-  | Your OpenAI account has no credit  | `http.rate_limited` | `ai.provider.out_of_credits` |
-  | You cancelled the request yourself | `request.timeout`   | `request.cancelled`          |
+  | What happened                                                    | Before              | Now                          |
+  | ---------------------------------------------------------------- | ------------------- | ---------------------------- |
+  | Your OpenAI account has no credit                                | `http.rate_limited` | `ai.provider.out_of_credits` |
+  | You cancelled the request yourself                               | `request.timeout`   | `request.cancelled`          |
+  | A failed answer says "timeout", such as a 404 page with a script | `request.timeout`   | The code for its status      |
 
-  If you pass `aiPack` first, they were `ai.provider.rate_limited` and
-  `ai.request.timeout`, and the second is now `ai.request.cancelled`. A cancelled request
-  also moves from the `timeout` category to `internal`.
+  If you pass `aiPack` first, the same goes for `ai.provider.rate_limited` and
+  `ai.request.timeout`. A cancelled request also moves from the `timeout` category to
+  `internal`. A 504 that says "Gateway Timeout" is now `http.server_error`, like any other.
 - If you call OpenAI or Anthropic with plain `fetch`, you only get the new code for "no
   credit" when you pass their answer along.
   [The guide shows how](docs/API.md#openai-or-anthropic-through-plain-fetch).
-- If you stop slow requests with an `AbortController`, they now count as cancelled. To
-  have them count as timed out, use `AbortSignal.timeout(5000)` with `fetch` or the Vercel
-  AI library, and the `timeout` setting of the OpenAI or Anthropic library.
+- **If you set a time limit with a signal, add one line.** Safari reports
+  `AbortSignal.timeout(5000)` as a request you cancelled. So does Firefox while it reads the
+  answer, and so do the OpenAI and Anthropic libraries. Pass
+  `signal.aborted ? signal.reason : error` to `classify`, and it counts as timed out
+  everywhere. [The guide shows how](docs/API.md#your-own-time-limit). Slow requests you stop
+  with `controller.abort()` count as cancelled.
 - If you wrote your own `request.cancelled` entry, start it with
   `...corePack["request.cancelled"]`. Without the rule in there, a request you cancelled
   now gets the general code.
@@ -42,6 +46,8 @@ Fixed). Entries up to 0.2.1 were written by hand.
   Anthropic account with no credit, a lost connection in Node or in the OpenAI, Anthropic
   and Vercel AI libraries, and most other errors from the Vercel AI library. If you copied
   the rules for this from the guide, you can delete them.
+- A 408 is a time-out, also when the error has no text. So is a server that never answers,
+  when Node gives up on it.
 - `httpStatusOf` also reads `statusCode`, and it looks inside the error that the Vercel AI
   library wraps after three tries. Every list now gets that status, including
   `starterPack` and your own.

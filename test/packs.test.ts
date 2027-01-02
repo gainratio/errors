@@ -55,6 +55,21 @@ describe("corePack — domain-neutral, no AI, no WASM", () => {
     }
   });
 
+  it("knows a 408 is a time-out, but does not put it in the JSON of every one", () => {
+    const registry = defineErrorsWith({}, corePack);
+    const fromServer = registry.problemFor({ status: 408 });
+    expect(fromServer).toMatchObject({ type: "request.timeout", status: 408 });
+    const fromYou = registry.toProblemDetails("request.timeout");
+    expect(fromYou.status).toBeUndefined();
+  });
+
+  it("leaves a 408 to an app that has a code of its own for it", () => {
+    const own = { "app.slow": { category: "timeout", httpStatus: [408] } };
+    const registry = defineErrorsWith({}, corePack, own);
+    const failure = { status: 408, message: "Request Timeout" };
+    expect(registry.classify(failure)).toBe("app.slow");
+  });
+
   it("registers internal.unknown, so the default fallback validates", () => {
     expect(() => defineErrorsWith({}, corePack)).not.toThrow();
   });
@@ -160,6 +175,10 @@ describe("starterPack — frozen exactly as the vendored consumers have it", () 
     [new DOMException("Stopped", "AbortError"), "ai.request.timeout"],
     [new Error("Request was aborted."), "internal.unknown"],
     [{ status: 429, type: "insufficient_quota" }, "ai.provider.rate_limited"],
+    [{ status: 404, message: "setTimeout(" }, "ai.request.timeout"],
+    [{ status: 408 }, "internal.unknown"],
+    [new TypeError("network error"), "internal.unknown"],
+    [{ status: 0, message: "Failed to fetch" }, "internal.unknown"],
   ])("keeps its old answer for %o", (failure, code) => {
     // The other lists learned these. Its apps would change on their next update.
     expect(defineErrors(starterPack).classify(failure)).toBe(code);

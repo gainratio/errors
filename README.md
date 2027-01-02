@@ -92,10 +92,11 @@ error messages, write them by hand.
 - It does not read the answer inside a `fetch` response. OpenAI and Anthropic only say
   "no credit" there, so [pass that along too](docs/API.md#openai-or-anthropic-through-plain-fetch).
 - Version 0.5.0 and older get some failures wrong: no credit at OpenAI or Anthropic, a
-  `fetch` you cancel, a connection lost in Node, and most Vercel AI errors. Newer versions
-  get them right. If you have an alert on `http.rate_limited` or `request.timeout`, check
-  it before you update, because some of those failures get a new code. If you can't update
-  yet, [copy these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
+  `fetch` you cancel, a connection lost in Node, most Vercel AI errors, and any answer with
+  "timeout" in its text. Check any alert on `http.rate_limited` or `request.timeout`
+  before you update: some failures get a new code. Until then,
+  [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app) fix most of it, with
+  [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify) for Vercel errors.
 - It does not make messages safe for HTML, so escape them where you show them.
   Never pass in a password or a key: it can end up in the message or the JSON.
 - We only test it in Node. It should work in a browser too, because nothing in it

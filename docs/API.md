@@ -122,43 +122,84 @@ Our AI helper is unavailable right now. Please try again later.
 
 Pass it what went wrong. It looks at the status number, at the error's `name`, `type` and
 `code`, and at the text in its `message` (or in `body`, if that is text). A plain string
-works too.
+works too. If a server answered with an error status, the ready-made lists go by that, and
+not by the words: a 404 page is `http.not_found`, even if its text says "timeout".
 
-**Version 0.5.0 and older get some of this wrong.** They say that a request you cancelled
-timed out, and that an OpenAI account with no credit sent too many requests. They give the
-general message for a lost connection in Node, an Anthropic account with no credit, and
-most errors from the Vercel AI library. Newer versions get them right, and the table below
-describes those. If you have an alert on `http.rate_limited` or `request.timeout`, check it
-before you update, because some of those failures get a new code. If you can't update yet,
-copy [the rules that fix this](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app).
-You can delete them once you update.
+**Version 0.5.0 and older get some of this wrong.** They say that a request timed out when
+you cancelled it, and when a failed answer has "timeout" in its text. They say that an
+OpenAI account with no credit sent too many requests. They give the general message for a
+lost connection in Node, an Anthropic account with no credit, and most errors from the
+Vercel AI library. Newer versions get them right, and the table below describes those. If
+you have an alert on `http.rate_limited` or `request.timeout`, check it before you update,
+because some of those failures get a new code. If you can't update yet, you can fix most of
+it: copy [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app),
+and [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify)
+for errors from the Vercel AI library. Delete both once you update.
 
 | What you have | What you get |
 | --- | --- |
 | The response from `fetch`, when `response.ok` is false | The code for its status, such as `http.not_found` for 404 |
 | The error `fetch` throws when the connection drops | `net.unreachable` |
-| A `fetch` that took too long | `request.timeout` |
+| A `fetch` that took too long | `request.timeout`, if you [ask the signal too](#your-own-time-limit) |
 | A `fetch` you cancelled with `controller.abort()` | `request.cancelled` |
 | An error from the OpenAI, Anthropic or Vercel AI library | The code for what happened: no credit, too many requests, a lost connection, and so on |
 | A status that is on neither list, such as 400 or 422 | `internal.unknown`, the general message |
 
 Three things to know:
 
-- **Your own time limit.** Set it with `fetch(url, { signal: AbortSignal.timeout(5000) })`.
-  If you stop a slow request with an `AbortController` instead, it looks the same as one
-  you cancelled. In the OpenAI and Anthropic libraries, use their own `timeout` setting,
-  because they report every signal as a request you cancelled.
 - **A spending limit at OpenAI.** OpenAI can report this the same way as no credit. Then
   you get `ai.provider.out_of_credits` too, but adding credits won't help. The error's
   `code` says which one it is, such as `project_spend_limit_exceeded`
   ([OpenAI's list](https://developers.openai.com/api/docs/guides/error-codes)).
+- **A limit per minute at Qwen.** Alibaba reports this the same way too, so you get
+  `ai.provider.out_of_credits` when you only have to wait
+  ([Alibaba's list](https://www.alibabacloud.com/help/en/model-studio/error-code)).
 - **A connection that drops halfway through an answer.** The Vercel AI library only says
-  that it could not read the answer, so you get the general message.
+  that it could not read the answer, so you get the general message. You also get it in
+  Firefox, and in Chrome if you read the answer piece by piece.
 
 We test this on the errors that the OpenAI, Anthropic and Vercel AI libraries threw in
 January 2027, recorded in [`ai-errors.jsonl`](../test/fixtures/ai-errors.jsonl). A small
 local server played the part of the AI services. We have not tried a real account with no
 credit.
+
+### Your own time limit
+
+`fetch(url, { signal: AbortSignal.timeout(5000) })` gives up after five seconds. But Safari
+then throws the same error as for a request you cancelled yourself. So does Firefox while it
+reads the answer, and so do the OpenAI and Anthropic libraries everywhere. Only the signal
+knows which of the two it was, so ask the signal. This is
+[`examples/time-limit.mjs`](../examples/time-limit.mjs):
+
+```js
+import { corePack, defineErrorsWith } from "@gainratio/errors";
+
+const errors = defineErrorsWith({}, corePack);
+
+/** The code for an error from a request. `signal` is the one you gave that request. */
+export function codeFor(error, signal) {
+  return errors.classify(signal.aborted ? signal.reason : error);
+}
+
+// In your app, signal is AbortSignal.timeout(5000), and fetch(url, { signal }) throws
+// the error. This is how the two look in Safari when the time is up.
+const signal = AbortSignal.abort(new DOMException("Time's up", "TimeoutError"));
+const error = new DOMException("Fetch is aborted", "AbortError");
+
+console.log(errors.classify(error)); // the error alone
+console.log(codeFor(error, signal)); // the error and its signal
+```
+
+The real output:
+
+```text
+request.cancelled
+request.timeout
+```
+
+It works the same for the OpenAI, Anthropic and Vercel AI libraries. If you stop a slow
+request yourself, with `controller.abort()`, it counts as cancelled. The OpenAI and
+Anthropic libraries also have a `timeout` setting. With that one you don't need any of this.
 
 ### OpenAI or Anthropic through plain `fetch`
 

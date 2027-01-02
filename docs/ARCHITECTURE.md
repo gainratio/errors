@@ -73,10 +73,10 @@ It is thin glue over two existing standards, not a new framework:
 
 `classify` duck-types the raw failure and runs the rules registered by the packs
 you actually composed. `src/raw.ts` does all the reading: the status (`.status` or
-`.statusCode`), the `.name`, the text (`.message` and `.body`), and the `type` and
-`code` an AI service gave. It also looks inside `lastError`, where the Vercel AI
-library puts the real error after three tries, so no rule has to. A field that
-throws when it is read counts as missing.
+`.statusCode`), the `.name`, the text (`.message` and `.body`), the `type` and
+`code` an AI service gave, and the `code` of the error's `cause`. It also looks inside
+`lastError`, where the Vercel AI library puts the real error after three tries, so no
+rule has to. A field that throws when it is read counts as missing.
 
 Four tiers, in this order. The first one that produces a code wins.
 
@@ -88,6 +88,11 @@ Four tiers, in this order. The first one that produces a code wins.
    Consulted only after the exact table, so a code that names `500` still beats
    a range that merely covers it.
 4. **The fallback code**: `internal.unknown` unless you configured another.
+
+So a rule can beat a status. In `corePack` and `aiPack` only one does: the one for an AI
+account with no credit. The others look at names and words, and an answer's words are often
+about something else. A 404 page may call `setTimeout(`, and a 401 may say "Session timeout".
+So they stand back when the failure has an error status, 400 or higher.
 
 ### `priority`: getting out of the spread-order trap
 
@@ -104,9 +109,9 @@ every default-priority rule, including yours. See the
 
 ## What each pack classifies
 
-Version 0.5.0 and older don't have the rules for cancelled requests, for lost connections
-in Node, or for OpenAI and Anthropic accounts with no credit. Newer versions do. If you
-can't update yet, the API guide links
+In version 0.5.0 and older, the word "timeout" beats an error status, and the rules for
+cancelled requests, for lost connections in Node, and for OpenAI and Anthropic accounts
+with no credit are missing. If you can't update yet, the API guide links
 [rules you can copy](API.md#what-you-can-pass-to-classify).
 
 **`corePack`** (10 codes: `http.unauthorized`, `http.not_found`,
@@ -119,15 +124,23 @@ can't update yet, the API guide links
 | `status: 404`                                                 | `http.not_found`    |
 | `status: 429`                                                 | `http.rate_limited` |
 | any `status` in `500–599`                                     | `http.server_error` |
-| `name: "TimeoutError"` / timed out                            | `request.timeout`   |
-| `name: "AbortError"` / `"Request was aborted"` (no status)    | `request.cancelled` |
-| `"Failed to fetch"`, `"fetch failed"` and the like (no status) | `net.unreachable`   |
+| `status: 408`, `name: "TimeoutError"`, or `"timed out"`       | `request.timeout`   |
+| `name: "AbortError"` or `"Request was aborted."`              | `request.cancelled` |
+| `"Failed to fetch"`, `"fetch failed"` and the like            | `net.unreachable`   |
 | _(anything else)_                                             | the fallback code   |
 
-The dropped-connection rule knows the wording of Chrome, Firefox, Safari, Node, and the
-OpenAI, Anthropic and Vercel AI libraries. An app may say "connection error" about its
-own database, so those words count only at the start, where the libraries put them. A
-connection that took too long to open is a time-out.
+Names and words count only when there is no error status. The dropped-connection rule
+knows the wording of Chrome, Firefox, Safari, Node, and the OpenAI, Anthropic and Vercel
+AI libraries. An app may say "connection error" about its own database, or "fetch
+failed: 404", so those words count only where the libraries put them. One case still
+gets the fallback code: an answer that breaks off midway in Firefox, or in Chrome when
+your app reads it piece by piece, such as a chat reply. They have other words for that,
+such as `"Error in input stream"` and `"network error"`. Safari says "Load failed",
+which the rule knows.
+
+A connection that took too long to open is a time-out. So is a server that never answers,
+when Node gives up on it. Node says so only in the `code` of the error's `cause`, such as
+`UND_ERR_HEADERS_TIMEOUT`.
 
 **`aiPack`** (9 codes: `ai.config.no_key`, `ai.provider.unauthorized`,
 `ai.provider.out_of_credits`, `ai.provider.rate_limited`,
@@ -141,7 +154,7 @@ connection that took too long to open is a time-out.
 | `status: 404`                                        | `ai.model.unavailable`       |
 | `status: 429`                                        | `ai.provider.rate_limited`   |
 | any `status` in `500–599`                            | `ai.provider.server_error`   |
-| timed out                                            | `ai.request.timeout`         |
+| `status: 408`, or timed out                          | `ai.request.timeout`         |
 | aborted                                              | `ai.request.cancelled`       |
 
 OpenAI sends 429 both for an account with no credit and for too many requests. A `match`
@@ -183,7 +196,8 @@ Its table: `401`/`403` → `ai.provider.unauthorized`, `402` →
 `ai.provider.rate_limited`, `AbortError` → `ai.request.timeout`,
 `"Failed to fetch"` → `net.unreachable`, `PrivacyViolationError` →
 `ai.privacy.violation`. It does not have the newer rules for Node, for cancelled
-requests, or for OpenAI and Anthropic credit. Its 5xx mapping is exactly four
+requests, or for OpenAI and Anthropic credit, and its time-out rule goes by the words
+even when there is a status. Its 5xx mapping is exactly four
 statuses: `500`, `502`, `503`, `504`. A `501`, `507`, `522` or `599` falls
 through to the fallback. That is deliberate, frozen, and asserted by a test,
 because the vendored copies ship that behaviour today. `corePack`'s
@@ -269,7 +283,8 @@ vulnerability.
 | --- | --- |
 | Every line and branch of the library is exercised | `pnpm test`, with coverage thresholds pinned at 100% statements / branches / functions / lines in [`vitest.config.ts`](../vitest.config.ts) |
 | The README example, the runnable examples in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs each of those files in [`examples/`](../examples) against `src/` and compares the code and the output byte for byte |
-| `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
+| `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
+| The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
 | The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |

@@ -51,6 +51,11 @@ export function errorTextOf(raw: unknown): string {
     .join(" ");
 }
 
+/** The `code` of whatever caused a failure, such as "UND_ERR_SOCKET". */
+export function causeCodeOf(raw: unknown): unknown {
+  return read(read(raw, "cause"), "code");
+}
+
 /**
  * The `type` and `code` an AI service gave for a failure, such as
  * "insufficient_quota". They sit on the error itself, or, in the Vercel AI SDK,
