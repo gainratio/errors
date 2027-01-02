@@ -47,6 +47,7 @@ It is thin glue over two existing standards, not a new framework:
 | --- | --- |
 | `src/registry.ts` | `defineErrors` / `defineErrorsWith`: merges catalog fragments, builds the rule tables, and returns the `Registry` (`classify`, `describe`, `toProblemDetails`, `problemFor`, `create`, `codes`, `has`, `get`). |
 | `src/entry.ts` | Reads the fields of a catalog entry, and refuses an entry with a wrong one. |
+| `src/sentence.ts` | Turns a code and its values into a sentence: your translation, or else the English. |
 | `src/starter-pack.ts` | The four ready-made catalogs: `corePack`, `aiPack`, `bundlePack`, `starterPack`. |
 | `src/raw.ts` | Duck-typing helpers that read the status, the name, the message text, and an AI service's `type` and `code` from any thrown value. |
 | `src/canonical-error.ts` | `CanonicalError`, an `Error` subclass carrying `{ code, params, category }`. |
@@ -233,6 +234,19 @@ registration, naming the offending code. Opting into options is opting into the
 check. `defineErrors` keeps its old, lenient behaviour: fallback
 `internal.unknown`, no validation.
 
+## The values in a sentence
+
+`describe` only uses the values a code declares: the names in its `params`, and the ones in
+its English sentence. It ignores any other. i18next looks for its own settings among the
+values, so a stray `lng` would switch the language, and a stray `defaultValue` would replace
+the sentence.
+
+A declared value that nobody gave becomes `…`, in the English and for your translation
+function. If the sentence ends with that gap after a colon, both go: "A required setting is
+missing: {field}." becomes "A required setting is missing." If i18next still leaves a
+`{{name}}` in its text, because the code doesn't declare that value, it becomes `…` as well.
+So nobody sees a raw `{field}`.
+
 ## The JSON body's safety rules
 
 `toProblemDetails(code, params, opts)` builds the RFC 9457 body.
@@ -262,7 +276,7 @@ Params often arrive straight from `JSON.parse`, so the body is also guarded:
   `"constructor"` or `"__proto__"` is simply unregistered, never an inherited
   `Object.prototype` member.
 
-Dropped params still reach `describe` for title interpolation.
+A param that is dropped from the body can still fill its place in the title.
 
 ## Security model
 
@@ -297,6 +311,7 @@ vulnerability.
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
 | The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
 | An error this library made keeps its code when `classify` meets it again | [`test/own-errors.test.ts`](../test/own-errors.test.ts) |
+| A value nobody gave never shows up as `{field}`, in any of the four languages, and i18next never gets a value the code doesn't declare | [`test/sentence-values.test.ts`](../test/sentence-values.test.ts) |
 | A list with a wrong field is refused at startup, naming the code and the field | [`test/entry-shape.test.ts`](../test/entry-shape.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |

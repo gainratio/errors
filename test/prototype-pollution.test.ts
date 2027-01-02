@@ -19,6 +19,7 @@ const POLLUTION: Readonly<Record<string, unknown>> = {
   problemType: "https://attacker.example/polluted",
   i18nKey: "polluted.key",
   en: "polluted {x}",
+  params: ["x"],
   httpStatus: [298],
   httpStatusRange: [100, 599],
   match: () => true,
@@ -54,6 +55,8 @@ describe("a polluted Object.prototype", () => {
   const outcome = withPollutedPrototype(() => {
     const reg = defineErrors(catalog);
     const t = (key: string): string => key;
+    const seen = (_key: string, values: object): string =>
+      JSON.stringify(values);
     return {
       bare: reg.toProblemDetails("app.bare"),
       bareWithOptions: reg.toProblemDetails("app.bare", {}, {}),
@@ -61,6 +64,7 @@ describe("a polluted Object.prototype", () => {
       unknown: reg.toProblemDetails("nope", {}, {}),
       describeBare: reg.describe("app.bare"),
       describeBareT: reg.describe("app.bare", {}, t),
+      valuesForT: reg.describe("app.bare", { x: "y" }, seen),
       describeFull: reg.describe("app.full", { x: "y" }),
       classifyText: reg.classify("anything at all"),
       classify298: reg.classify({ status: 298 }),
@@ -106,6 +110,10 @@ describe("a polluted Object.prototype", () => {
     expect(outcome.describeFull).toBe("Full y.");
   });
 
+  it("leaks no param name into the values a translator gets", () => {
+    expect(outcome.valuesForT).toBe("{}");
+  });
+
   it("leaks no match, priority, httpStatus, or range into classify", () => {
     expect(outcome.classifyText).toBe("internal.unknown");
     expect(outcome.classify298).toBe("internal.unknown");
@@ -135,7 +143,7 @@ describe("untyped callers passing null", () => {
       reg.toProblemDetails("app.full", null as never, null as never),
     ).toEqual({
       type: "https://example.com/full",
-      title: "Full {x}.",
+      title: "Full ….",
       status: 402,
     });
   });

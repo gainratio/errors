@@ -39,6 +39,14 @@ Fixed). Entries up to 0.2.1 were written by hand.
 - If you wrote your own `request.cancelled` entry, start it with
   `...corePack["request.cancelled"]`. Without the rule in there, a request you cancelled
   now gets the general code.
+- **If a translation uses a value that the English sentence doesn't, list its name in the
+  code's `params`. Until you do, people see `…` in its place.** `describe` now gives your
+  translation function only the values a code declares, there or in its English sentence.
+  Before, a stray value named `lng` switched the language in i18next, and one named
+  `defaultValue` replaced the sentence.
+- A value you leave out shows as `…`, not as `{field}`, and your translation function gets
+  `…` for it. If it comes last, after a colon, it disappears: "A required setting is missing:
+  {field}." becomes "A required setting is missing."
 
 ### Fixed
 
@@ -52,8 +60,10 @@ Fixed). Entries up to 0.2.1 were written by hand.
   even if one of your rules matches it. Most of them used to get `internal.unknown`.
 - A list with a wrong `httpStatusRange`, `match`, `params` or `en`, such as
   `httpStatusRange: 500` or `match: /closed/`, is refused when your app starts. The
-  `InvalidCatalogEntryError` names the code and the field. These used to get through, and
-  `classify` or `describe` crashed later. A field that is `null` counts as left out.
+  `InvalidCatalogEntryError` names the code and the field. Before, most of these only
+  crashed later, in `classify` or `describe`. A field that is `null` counts as left out.
+- If your translation function returns nothing for a code, or something other than text,
+  people see the English sentence.
 - `httpStatusOf` also reads `statusCode`, and it looks inside the error that the Vercel AI
   library wraps after three tries. Every list now gets that status, including
   `starterPack` and your own.

@@ -70,6 +70,9 @@ errors.describe("shop.out_of_stock", { sku: "MUG-12" });
 // "Sorry, MUG-12 is sold out."
 ```
 
+Pass every value the sentence uses. If you leave one out, people see `…` in its place,
+never `{sku}`.
+
 Pass packs as separate arguments (`defineErrorsWith({}, corePack, aiPack)`) to
 get a startup error if two of them define the same code. Spread them into one
 object to get the richest param typing.
@@ -260,7 +263,8 @@ try {
 
 `describe` calls `t("errors.<code>", params)`. If that key is not translated
 yet, it falls back to the catalog's English, so a raw key never reaches the
-screen. `t` can be anything shaped like `t(key, params)`:
+screen. `t` can be anything shaped like `t(key, params)`. It gets
+[the values the code declares](#which-values), and no others:
 
 ```ts
 const es: Record<string, string> = {
@@ -375,6 +379,17 @@ match on the code:
 const t = i18next.getFixedT(userLanguage); // e.g. "pt-BR", from your own negotiation
 errors.toProblemDetails(code, params, { title: errors.describe(code, params, t) });
 ```
+
+### Which values
+
+Your translation function gets the values a code declares: the names in its `params`, and
+the ones in its English sentence. So if a translation uses a value that the English doesn't,
+list its name in `params`. Until you do, people see `…` there. A value you left out
+arrives as `…` too.
+
+Any other value stays out. i18next looks for its own settings among the values, so a stray
+one named `lng` would switch the language, and one named `defaultValue` would replace the
+sentence.
 
 ## Send it from an API (RFC 9457)
 

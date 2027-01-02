@@ -1,6 +1,7 @@
 import { CanonicalError, DuplicateCodeError } from "./canonical-error.js";
 import { assertEntryShape, own } from "./entry.js";
 import { canonicalCodeOf, httpStatusOf } from "./raw.js";
+import { sentenceFor } from "./sentence.js";
 import type {
   Catalog,
   CatalogEntry,
@@ -17,7 +18,6 @@ import type {
 
 /** The last-resort code a registry uses when it configures no other. */
 export const DEFAULT_FALLBACK_CODE = "internal.unknown";
-const PLACEHOLDER = /\{(\w+)\}/g;
 
 /**
  * Thrown by `defineErrorsWith` when the fallback code is not registered in the
@@ -36,16 +36,6 @@ export class UnregisteredFallbackError extends Error {
     );
     this.name = "UnregisteredFallbackError";
   }
-}
-
-/** Replace `{name}` placeholders in a default-English template. */
-function interpolate(
-  template: string,
-  params: Record<string, ParamValue>,
-): string {
-  return template.replace(PLACEHOLDER, (match, name: string) =>
-    Object.hasOwn(params, name) ? String(params[name]) : match,
-  );
 }
 
 interface Matcher {
@@ -277,20 +267,7 @@ function createRegistry<C extends Catalog>(
   }
 
   function describe(code: ErrorCode, params?: Params, t?: Translator): string {
-    const entry = entryOf(code);
-    const values: Record<string, ParamValue> = { ...(params ?? {}) };
-    const key = own(entry, "i18nKey") ?? `errors.${code}`;
-    if (t) {
-      const localized = t(key, values);
-      // i18next answers a miss with the key itself, and for a namespaced key
-      // ("errors:device.unsupported") with the key WITHOUT its namespace. Both
-      // are misses: the English below is better than a raw key on screen. A
-      // translation whose text is exactly that bare key counts as a miss too.
-      const bare = key.slice(key.indexOf(":") + 1);
-      if (localized !== key && localized !== bare) return localized;
-    }
-    const template = own(entry, "en");
-    return template === undefined ? code : interpolate(template, values);
+    return sentenceFor(code, entryOf(code), params, t);
   }
 
   function toProblemDetails(

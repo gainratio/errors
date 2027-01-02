@@ -4,7 +4,7 @@ import { defineErrors, starterPack, type TFunction } from "../src/index.js";
 const registry = defineErrors(starterPack);
 
 describe("describe — via a consumer-provided i18next-style t", () => {
-  it("calls t with `errors.<code>` and the params, returning its output", () => {
+  it("calls t with `errors.<code>` and each value the code declares, returning its output", () => {
     const t: TFunction = vi.fn(
       (key: string, params?: Record<string, string | number>) =>
         `[${key}] credits=${params?.creditsLeft ?? "?"}`,
@@ -16,6 +16,8 @@ describe("describe — via a consumer-provided i18next-style t", () => {
     );
     expect(t).toHaveBeenCalledWith("errors.ai.provider.out_of_credits", {
       creditsLeft: 0,
+      creditsTotal: "…",
+      currency: "…",
     });
     expect(out).toBe("[errors.ai.provider.out_of_credits] credits=0");
   });
@@ -43,9 +45,9 @@ describe("describe — default English fallback (no t supplied)", () => {
     );
   });
 
-  it("leaves an unknown placeholder untouched when its param is absent", () => {
+  it("never shows a placeholder, even when its param is absent", () => {
     expect(registry.describe("config.missing")).toBe(
-      "A required setting is missing: {field}.",
+      "A required setting is missing.",
     );
   });
 
