@@ -25,6 +25,8 @@ const POLLUTION: Readonly<Record<string, unknown>> = {
   match: () => true,
   priority: 1_000,
   category: "polluted",
+  // Params
+  x: "polluted value",
 };
 
 /** Run `fn` with `Object.prototype` polluted, always restoring it. */
@@ -66,6 +68,7 @@ describe("a polluted Object.prototype", () => {
       describeBareT: reg.describe("app.bare", {}, t),
       valuesForT: reg.describe("app.bare", { x: "y" }, seen),
       describeFull: reg.describe("app.full", { x: "y" }),
+      describeWithoutX: reg.describe("app.full", {}),
       classifyText: reg.classify("anything at all"),
       classify298: reg.classify({ status: 298 }),
       classify404: reg.classify({ status: 404 }),
@@ -108,6 +111,10 @@ describe("a polluted Object.prototype", () => {
     expect(outcome.describeBare).toBe("app.bare");
     expect(outcome.describeBareT).toBe("app.bare");
     expect(outcome.describeFull).toBe("Full y.");
+  });
+
+  it("leaks no value into a sentence that misses one", () => {
+    expect(outcome.describeWithoutX).toBe("Full ….");
   });
 
   it("leaks no param name into the values a translator gets", () => {
