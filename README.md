@@ -8,12 +8,12 @@ A JavaScript and TypeScript library that shows people the same clear message for
 
 **[Website](https://open-source.gainratio.com/errors/)** · **[Guide](docs/API.md)** · **[How it works](docs/ARCHITECTURE.md)**
 
-Say your app uses an AI service, and one day the account runs out of money. One
+Say your app uses an AI service, and the account runs out of money. One
 screen says "out of credits". Another says "check your model settings". The log
 says "402 Payment Required". That is one problem described three ways. Some
 users are told the wrong thing, and nobody knows what to search the logs for.
 
-This library gives each kind of failure one code and one sentence. You hand it
+It gives each kind of failure one code and one sentence. You hand it
 whatever went wrong. It hands back a code for your logs, such as
 `ai.provider.out_of_credits`, and a sentence for the person looking at the
 screen. It is free, and it adds no other packages to your project.

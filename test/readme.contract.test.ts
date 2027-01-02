@@ -127,7 +127,7 @@ describe("README contract", () => {
   });
 
   it("says who it is for, the problem, and the honest limits in plain words", () => {
-    expect(README).toContain("JavaScript or TypeScript");
+    expect(README).toContain("JavaScript and TypeScript");
     const limits = section("## What it does not do");
     expect(limits).toMatch(/does not log, retry,\s+or report errors/);
     expect(limits).toMatch(/escape/i);
