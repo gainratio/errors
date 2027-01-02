@@ -136,6 +136,9 @@ and not by the words: a 404 page is `http.not_found`, even if its text says "tim
 exception is an account with no credit, because OpenAI and Anthropic send a status that
 means something else. `starterPack` is older: there, the word "timeout" beats the status.
 
+If an error has no status and nothing on your list fits it, `classify` looks at its `cause`
+instead, so `new Error("Could not load", { cause: error })` gets the code of `error`.
+
 *(From 0.6.0 on. Version 0.5.0 gets part of this section wrong, such as an account with no
 credit and a request you cancelled. [Known problems in 0.5.0](#known-problems-in-050) has the
 list, and rules you can copy until you update.)*
@@ -587,6 +590,8 @@ All of these are fixed on `main`. The fix comes with the next version, 0.6.0.
   failures get a new code.
 - **An error this library made loses its code in `classify`.** Most get the fallback code. Use
   `err.code` instead.
+- **An error of your own around another one gets the fallback code**, because `classify`
+  doesn't look at its `cause`. Pass that `cause` to `classify` instead.
 - **A value you leave out shows as `{sku}`**, or as `{{sku}}` in a translation. Pass every value
   that the sentence uses.
 - **If your translation function returns nothing for a missing key, or an empty text, the

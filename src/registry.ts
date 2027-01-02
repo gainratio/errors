@@ -1,6 +1,6 @@
 import { CanonicalError, DuplicateCodeError } from "./canonical-error.js";
 import { assertEntryShape, own } from "./entry.js";
-import { canonicalCodeOf, httpStatusOf } from "./raw.js";
+import { canonicalCodeOf, httpStatusOf, withCauses } from "./raw.js";
 import { sentenceFor } from "./sentence.js";
 import type {
   Catalog,
@@ -248,22 +248,35 @@ function createRegistry<C extends Catalog>(
   }
 
   /**
-   * An error this library made keeps its code. For any other, in order: `match`
-   * predicates (by priority, then registration), the exact `httpStatus` table,
-   * then `httpStatusRange`, then the fallback.
+   * The code for this one error, or `undefined` if nothing gives it one. An error
+   * this library made keeps its code. For any other, in order: `match` predicates
+   * (by priority, then registration), the exact `httpStatus` table, then
+   * `httpStatusRange`. A status that none of them has gets the fallback.
    */
-  function classify(raw: unknown): ErrorCode {
-    const kept = canonicalCodeOf(raw);
+  function codeOf(error: unknown): ErrorCode | undefined {
+    const kept = canonicalCodeOf(error);
     if (kept !== undefined && Object.hasOwn(map, kept)) return kept;
     for (const { code, match } of matchers) {
-      if (match(raw)) return code;
+      if (match(error)) return code;
     }
-    const status = httpStatusOf(raw);
-    if (status !== undefined) {
-      const byStatus = statusIndex.get(status) ?? codeForStatusRange(status);
-      if (byStatus !== undefined) return byStatus;
+    const status = httpStatusOf(error);
+    if (status === undefined) return undefined;
+    return (
+      statusIndex.get(status) ?? codeForStatusRange(status) ?? fallbackCode
+    );
+  }
+
+  /** The first error that has a code, the failure itself or one underneath it, and that code. */
+  function firstKnown(raw: unknown): { code: ErrorCode; error: unknown } {
+    for (const error of withCauses(raw)) {
+      const code = codeOf(error);
+      if (code !== undefined) return { code, error };
     }
-    return fallbackCode;
+    return { code: fallbackCode, error: raw };
+  }
+
+  function classify(raw: unknown): ErrorCode {
+    return firstKnown(raw).code;
   }
 
   function describe(code: ErrorCode, params?: Params, t?: Translator): string {
@@ -295,8 +308,8 @@ function createRegistry<C extends Catalog>(
     params?: Params,
     options?: ProblemOptions,
   ): ProblemDetails {
-    const code = classify(raw);
-    const status = own(options, "status") ?? failedStatusOf(raw);
+    const { code, error } = firstKnown(raw);
+    const status = own(options, "status") ?? failedStatusOf(error);
     return toProblemDetails(
       code,
       params,

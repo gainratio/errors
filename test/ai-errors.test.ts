@@ -251,6 +251,13 @@ describe.each(ORDERS)("$order", ({ lists, rightCode }) => {
     },
   );
 
+  it("knows each of them inside an error of your own, too", () => {
+    for (const { error } of RECORDED) {
+      const wrapped = new Error("Could not load", { cause: error });
+      expect(classify(wrapped)).toBe(classify(error));
+    }
+  });
+
   it("lets a rule of your own claim any of them, even when it comes last", () => {
     const own = { "app.own": { category: "app", match: () => true } };
     const errors = defineErrorsWith({}, ...lists, own);

@@ -112,6 +112,11 @@ Words never beat an error status, 400 or higher, because an answer's words are o
 something else. A 404 page may call `setTimeout(`, and a 401 may say "Session timeout".
 *(From 0.6.0 on. In 0.5.0 the word "timeout" beats every status.)*
 
+Before the fallback, `classify` looks underneath. If an error has no status and no rule fits
+it, `classify` asks the same about its `cause`, then about the cause of that one, ten errors at
+most. So the outer error wins if it has a code. A status that no list has ends the search too,
+with the fallback code. *(From 0.6.0 on. Version 0.5.0 never looks underneath.)*
+
 ### `priority`: getting out of the spread-order trap
 
 `match` predicates are ordinary functions, and a broad one is greedy.
@@ -323,6 +328,7 @@ vulnerability.
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
 | The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
 | An error this library made keeps its code when `classify` meets it again | [`test/own-errors.test.ts`](../test/own-errors.test.ts) |
+| An error that nothing knows gets the code of its `cause`, the outer error wins if it has a code, and looking underneath always ends | [`test/wrapped-errors.test.ts`](../test/wrapped-errors.test.ts) |
 | A value nobody gave never shows up as `{field}`, in any of the four languages, and i18next gets no value the code doesn't declare, except `count` and `context` | [`test/sentence-values.test.ts`](../test/sentence-values.test.ts) |
 | A list with a wrong field is refused at startup, naming the code and the field | [`test/entry-shape.test.ts`](../test/entry-shape.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
