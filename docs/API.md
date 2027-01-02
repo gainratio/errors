@@ -1,5 +1,7 @@
 # API guide
 
+**[@gainratio/errors](../README.md)** · A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
+
 This page shows how to do each thing the library can do, with code you can copy:
 add your own errors, show messages in another language, send an error from a
 server, or throw one yourself. New here? Try the example in the

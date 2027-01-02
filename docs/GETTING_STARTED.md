@@ -1,5 +1,7 @@
 # Getting started for developers
 
+**[@gainratio/errors](../README.md)** · A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
+
 This page is for people who want to change the library itself. It takes you from
 a fresh clone to a passing build and your first change. Every command below
 was run from a fresh clone on macOS with Node 24.16.0 and pnpm 11.5.0 on
@@ -32,7 +34,7 @@ Success looks like this at the end of `pnpm gate`:
 
 ```text
  Test Files  28 passed (28)
-      Tests  741 passed (741)
+      Tests  744 passed (744)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s

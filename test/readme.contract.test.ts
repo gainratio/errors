@@ -15,6 +15,7 @@ import { aiPack, corePack, defineErrorsWith } from "../src/index.js";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const README = readFileSync(join(ROOT, "README.md"), "utf8");
 const PKG = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+  name: string;
   description: string;
 };
 
@@ -109,6 +110,15 @@ describe("README contract", () => {
     expect(lines[2]).toBe(PKG.description);
     expect(PKG.description.length).toBeLessThanOrEqual(140);
   });
+
+  it.each(["API", "ARCHITECTURE", "GETTING_STARTED"])(
+    "docs/%s.md opens with the same sentence",
+    (page) => {
+      const text = readFileSync(join(ROOT, `docs/${page}.md`), "utf8");
+      const opening = `**[${PKG.name}](../README.md)** · ${PKG.description}`;
+      expect(text.split("\n")[2]).toBe(opening);
+    },
+  );
 
   it("is short enough to read in a couple of minutes", () => {
     expect(proseWords()).toBeLessThanOrEqual(MAX_PROSE_WORDS);

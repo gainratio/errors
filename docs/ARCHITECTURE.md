@@ -1,5 +1,7 @@
 # Architecture
 
+**[@gainratio/errors](../README.md)** · A JavaScript and TypeScript library that shows people the same clear message for the same problem, everywhere in your app.
+
 This page explains how the library decides which code a failure gets, why it was
 built this way, and what the tests prove. You don't need any of it to use the
 library. For that, see the [API guide](API.md).
