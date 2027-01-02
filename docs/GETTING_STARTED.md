@@ -32,7 +32,7 @@ Success looks like this at the end of `pnpm gate`:
 
 ```text
  Test Files  25 passed (25)
-      Tests  614 passed (614)
+      Tests  645 passed (645)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
@@ -99,22 +99,22 @@ the same settings.
 ## 5. Make your first change
 
 A typical small change: teach `corePack` a new rule, or add a code. Say you want
-`corePack` to map HTTP `408 Request Timeout` to `request.timeout`.
+`corePack` to map HTTP `410 Gone` to `http.not_found`.
 
 1. Branch off `main`:
 
    ```bash
-   git switch -c feat/408-is-a-timeout
+   git switch -c feat/410-is-not-found
    ```
 
 2. Write the failing test first, at the end of `test/packs.test.ts` (it already
    imports `corePack` and `defineErrorsWith`):
 
    ```ts
-   describe("corePack and HTTP 408", () => {
-     it("maps 408 to request.timeout", () => {
+   describe("corePack and HTTP 410", () => {
+     it("maps 410 to http.not_found", () => {
        const errors = defineErrorsWith({}, corePack);
-       expect(errors.classify({ status: 408 })).toBe("request.timeout");
+       expect(errors.classify({ status: 410 })).toBe("http.not_found");
      });
    });
    ```
@@ -126,14 +126,12 @@ A typical small change: teach `corePack` a new rule, or add a code. Say you want
    ```
 
    ```text
-   AssertionError: expected 'internal.unknown' to be 'request.timeout'
+   AssertionError: expected 'internal.unknown' to be 'http.not_found'
    ```
 
-4. Make it pass: in `src/starter-pack.ts`, add `httpStatus: [408],` to the
-   `request.timeout` entry of `corePack`. `httpStatus` is a list: a plain
-   `408` makes every registry that uses `corePack` throw
-   `InvalidCatalogEntryError` at startup. Run the file again
-   and it passes.
+4. Make it pass: in `src/starter-pack.ts`, find the `http.not_found` entry of
+   `corePack` and change `httpStatus: [404],` to `httpStatus: [404, 410],`. Run the
+   file again and it passes.
 
 5. Run `pnpm gate` (one more test than before). If a test that pins pack
    contents fails (for example `test/pack-code-sets.test.ts`, or the frozen

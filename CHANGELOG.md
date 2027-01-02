@@ -54,7 +54,8 @@ Fixed). Entries up to 0.2.1 were written by hand.
 - The ready-made lists no longer throw on an error whose fields throw when they are read.
 - `problemFor` no longer gives a failure a 2xx status.
 
-`starterPack` keeps its old rules, so nothing else changes there.
+`starterPack` keeps its old rules, so nothing else changes there: the word "timeout" still
+beats the status, and a request you cancelled still counts as timed out.
 
 ## [0.5.0](https://github.com/gainratio/errors/compare/v0.4.0...v0.5.0) (2026-11-10)
 

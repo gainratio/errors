@@ -89,10 +89,14 @@ Four tiers, in this order. The first one that produces a code wins.
    a range that merely covers it.
 4. **The fallback code**: `internal.unknown` unless you configured another.
 
-So a rule can beat a status. In `corePack` and `aiPack` only one does: the one for an AI
-account with no credit. The others look at names and words, and an answer's words are often
-about something else. A 404 page may call `setTimeout(`, and a 401 may say "Session timeout".
-So they stand back when the failure has an error status, 400 or higher.
+So a rule can beat a status. In `corePack` and `aiPack`, two things do. One is an AI account
+with no credit. The other is a name or a code that the browser or Node gave the error:
+`TimeoutError`, `AbortError`, and Node's own time limits. A library may add a status to such
+an error later. `http-errors`, which many Express apps use, puts a 500 on any error that has
+none.
+
+Words never beat an error status, 400 or higher, because an answer's words are often about
+something else. A 404 page may call `setTimeout(`, and a 401 may say "Session timeout".
 
 ### `priority`: getting out of the spread-order trap
 
@@ -129,7 +133,7 @@ with no credit are missing. If you can't update yet, the API guide links
 | `"Failed to fetch"`, `"fetch failed"` and the like            | `net.unreachable`   |
 | _(anything else)_                                             | the fallback code   |
 
-Names and words count only when there is no error status. The dropped-connection rule
+Words count only when there is no error status. The dropped-connection rule
 knows the wording of Chrome, Firefox, Safari, Node, and the OpenAI, Anthropic and Vercel
 AI libraries. An app may say "connection error" about its own database, or "fetch
 failed: 404", so those words count only where the libraries put them. One case still

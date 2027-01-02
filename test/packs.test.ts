@@ -172,6 +172,7 @@ describe("starterPack — frozen exactly as the vendored consumers have it", () 
 
   it.each([
     [new TypeError("fetch failed"), "internal.unknown"],
+    [{ cause: { code: "UND_ERR_HEADERS_TIMEOUT" } }, "internal.unknown"],
     [new DOMException("Stopped", "AbortError"), "ai.request.timeout"],
     [new Error("Request was aborted."), "internal.unknown"],
     [{ status: 429, type: "insufficient_quota" }, "ai.provider.rate_limited"],

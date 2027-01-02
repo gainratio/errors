@@ -7,6 +7,7 @@ import {
   aiPack,
   corePack,
   defineErrorsWith,
+  errorTextOf,
   httpStatusOf,
 } from "../src/index.js";
 
@@ -140,7 +141,7 @@ const NOT_RECORDED: Failure[] = [
   {
     library: "a time limit that stopped a good answer halfway",
     happened: "timed out",
-    error: { name: "TimeoutError", status: 200 },
+    error: { status: 200, message: "Reading the answer timed out" },
   },
   {
     library: "a server that gave up waiting for the rest of the request",
@@ -151,6 +152,30 @@ const NOT_RECORDED: Failure[] = [
     library: "a gateway that gave up waiting for its server",
     happened: "server error",
     error: { status: 504, message: "Gateway Timeout" },
+  },
+  {
+    library: "Vercel, a gateway that gave up, after three tries",
+    happened: "server error",
+    error: {
+      name: "AI_RetryError",
+      message:
+        "Failed after 3 attempts. Last error: AI_APICallError: Gateway Timeout",
+      lastError: { statusCode: 504, message: "Gateway Timeout" },
+    },
+  },
+  {
+    library: "http-errors, a 500 on a server that never answered",
+    happened: "timed out",
+    error: {
+      status: 500,
+      message: "fetch failed",
+      cause: { code: "UND_ERR_HEADERS_TIMEOUT" },
+    },
+  },
+  {
+    library: "Anthropic, in the middle of a streamed answer",
+    happened: "something else",
+    error: { type: "overloaded_error", message: "Overloaded" },
   },
   {
     library: "a server that answered, then lost its own connection",
@@ -185,6 +210,8 @@ const NOT_RECORDED: Failure[] = [
   })),
 ];
 
+const FAILED = [400, 401, 402, 403, 404, 408, 409, 422, 429, 500, 504, 529];
+
 it("has recorded errors to check", () => {
   expect(RECORDED.length).toBeGreaterThan(30);
 });
@@ -205,15 +232,22 @@ describe.each(ORDERS)("$order", ({ lists, rightCode }) => {
     expect(classify(error)).toBe(rightCode[happened]);
   });
 
-  // Every name and every sentence a library uses when no server answered.
-  const unanswered = RECORDED.map(({ error }) => error).filter(
-    (error) => httpStatusOf(error) === undefined,
-  );
-  it.each([400, 401, 402, 403, 404, 408, 409, 422, 429, 500, 504, 529])(
-    "goes by a %i, whatever the error is called and whatever it says",
+  // Every sentence a library uses when no server answered.
+  const sentences = RECORDED.map(({ error }) => error)
+    .filter((error) => httpStatusOf(error) === undefined)
+    .map(errorTextOf);
+  it.each(FAILED)("goes by a %i, whatever the error says", (status) => {
+    const answers = sentences.map((message) => classify({ status, message }));
+    expect(new Set(answers)).toEqual(new Set([classify({ status })]));
+  });
+
+  // Express's http-errors puts a 500 on any error that has no status.
+  it.each(FAILED)(
+    "goes by the name the browser gave, even with a %i",
     (status) => {
-      const answers = unanswered.map((error) => classify({ ...error, status }));
-      expect(new Set(answers)).toEqual(new Set([classify({ status })]));
+      const named = (name: string) => classify({ name, status });
+      expect(named("TimeoutError")).toBe(rightCode["timed out"]);
+      expect(named("AbortError")).toBe(rightCode.cancelled);
     },
   );
 

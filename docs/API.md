@@ -122,10 +122,11 @@ Our AI helper is unavailable right now. Please try again later.
 
 Pass it what went wrong. It looks at the status number, at the error's `name`, `type` and
 `code`, and at the text in its `message` (or in `body`, if that is text). A plain string
-works too. If a server answered with an error status, the ready-made lists go by that, and
-not by the words: a 404 page is `http.not_found`, even if its text says "timeout". The one
+works too. If a server answered with an error status, `corePack` and `aiPack` go by that,
+and not by the words: a 404 page is `http.not_found`, even if its text says "timeout". A
+504, "Gateway Timeout", is `http.server_error`, and a 408 is `request.timeout`. The one
 exception is an account with no credit, because OpenAI and Anthropic send a status that
-means something else.
+means something else. `starterPack` is older: there, the word "timeout" beats the status.
 
 **Version 0.5.0 and older get some of this wrong.** They say that a request timed out when
 you cancelled it, and when a failed answer has "timeout" in its text. They say that an
@@ -147,8 +148,17 @@ for errors from the Vercel AI library. Delete both once you update.
 | An error from the OpenAI, Anthropic or Vercel AI library | The code for what happened: no credit, too many requests, a lost connection, and so on |
 | A status that is on neither list, such as 400 or 422 | `internal.unknown`, the general message |
 
-Three things to know:
+Five things to know:
 
+- **A 500 that no server sent.** Some libraries put one on the error when the connection
+  fails, so you get `http.server_error`. With `http-errors`, which many Express apps use,
+  classify the error before you pass it to `createError`. With Vercel's AI Gateway, classify
+  `(error.lastError ?? error).cause ?? error`. The Vercel AI library uses that gateway when
+  you name a model with text, such as `"openai/gpt-5"`. A wrong key for it gets the general
+  message, because that error has no status.
+- **An error inside a stream.** When OpenAI or Anthropic report a problem in the middle of a
+  streamed answer, such as "Overloaded", the error has no status, so you get the general
+  message.
 - **A spending limit at OpenAI.** OpenAI can report this the same way as no credit. Then
   you get `ai.provider.out_of_credits` too, but adding credits won't help. The error's
   `code` says which one it is, such as `project_spend_limit_exceeded`

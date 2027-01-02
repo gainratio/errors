@@ -59,29 +59,30 @@ const SERVER_TIMED_OUT = [408, 408] as const;
 /** From this HTTP status on, the request failed. */
 const FIRST_FAILED_STATUS = 400;
 
-/**
- * Did a server say what went wrong? Then its status decides, not the words: a 404 page
- * that calls `setTimeout(` did not time out.
- */
 const hasFailedStatus = (raw: unknown): boolean =>
   (httpStatusOf(raw) ?? 0) >= FIRST_FAILED_STATUS;
 
-const saysTimedOut = (raw: unknown): boolean =>
-  errorNameOf(raw) === "TimeoutError" || TIMEOUT_TEXT.test(errorTextOf(raw));
+/**
+ * Words count only if no server said what went wrong. If one did, its status decides: a
+ * 404 page that calls `setTimeout(` did not time out. The names and codes below always
+ * count: the browser and Node set those, and a library may add a status later. Express's
+ * `http-errors` puts a 500 on any error that has none.
+ */
+const says = (raw: unknown, words: RegExp): boolean =>
+  !hasFailedStatus(raw) && words.test(errorTextOf(raw));
 
 const isTimeoutFailure = (raw: unknown): boolean =>
-  !hasFailedStatus(raw) &&
-  (saysTimedOut(raw) || NODE_TIME_LIMITS.has(causeCodeOf(raw)));
+  errorNameOf(raw) === "TimeoutError" ||
+  NODE_TIME_LIMITS.has(causeCodeOf(raw)) ||
+  says(raw, TIMEOUT_TEXT);
 
 const isCancelledFailure = (raw: unknown): boolean =>
-  !hasFailedStatus(raw) &&
-  (errorNameOf(raw) === "AbortError" || CANCELLED_TEXT.test(errorTextOf(raw)));
+  errorNameOf(raw) === "AbortError" || says(raw, CANCELLED_TEXT);
 
 /** A connection that took too long to open is a time-out, not a lost one. */
 const isUnreachableFailure = (raw: unknown): boolean =>
-  !hasFailedStatus(raw) &&
-  (BROWSER_NETWORK_TEXT.test(errorTextOf(raw)) ||
-    (!isTimeoutFailure(raw) && NODE_NETWORK_TEXT.test(errorTextOf(raw))));
+  says(raw, BROWSER_NETWORK_TEXT) ||
+  (!isTimeoutFailure(raw) && says(raw, NODE_NETWORK_TEXT));
 
 const isOutOfCreditFailure = (raw: unknown): boolean =>
   serviceReasonsOf(raw).some((reason) => OUT_OF_CREDIT_REASONS.has(reason)) ||
@@ -149,7 +150,9 @@ export const starterPack = {
     category: "timeout",
     params: [],
     en: "The AI request timed out. Try again.",
-    match: (raw) => errorNameOf(raw) === "AbortError" || saysTimedOut(raw),
+    match: (raw) =>
+      ["AbortError", "TimeoutError"].includes(errorNameOf(raw)) ||
+      TIMEOUT_TEXT.test(errorTextOf(raw)),
   },
   "ai.request.cancelled": {
     category: "internal",
@@ -222,8 +225,8 @@ export const starterPack = {
  * Four properties `starterPack` does not have:
  * - `http.server_error` claims the WHOLE 5xx range via `httpStatusRange`, so
  *   501 / 507 / 522 / 599 do not fall through to the fallback.
- * - its rules give way to an HTTP status that says the request failed, so a 404
- *   page with "timeout" in it is still a 404.
+ * - its rules go by the words only if there is no error status, so a 404 page with
+ *   "timeout" in it is still a 404.
  * - its `match` rules run after yours (`priority: AFTER_YOUR_RULES`), even when
  *   you spread this pack first.
  * - it knows Node's words for a lost connection, and it tells a request you
