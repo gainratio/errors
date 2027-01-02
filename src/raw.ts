@@ -51,6 +51,18 @@ export function errorTextOf(raw: unknown): string {
     .join(" ");
 }
 
+/**
+ * The code of an error this library made, or `undefined`. Only ours have both a
+ * `code` and a `category`. Going by those, and not by the class, also finds one that
+ * a second copy of the library made.
+ */
+export function canonicalCodeOf(raw: unknown): string | undefined {
+  const code = read(raw, "code");
+  const isOurs =
+    typeof code === "string" && typeof read(raw, "category") === "string";
+  return isOurs ? code : undefined;
+}
+
 /** The `code` of whatever caused a failure, such as "UND_ERR_SOCKET". */
 export function causeCodeOf(raw: unknown): unknown {
   return read(read(raw, "cause"), "code");

@@ -3,7 +3,7 @@ import {
   DuplicateCodeError,
   InvalidCatalogEntryError,
 } from "./canonical-error.js";
-import { httpStatusOf } from "./raw.js";
+import { canonicalCodeOf, httpStatusOf } from "./raw.js";
 import type {
   Catalog,
   CatalogEntry,
@@ -294,10 +294,13 @@ function createRegistry<C extends Catalog>(
   }
 
   /**
-   * Precedence, in order: `match` predicates (by priority, then registration),
-   * the exact `httpStatus` table, then `httpStatusRange`, then the fallback.
+   * An error this library made keeps its code. For any other, in order: `match`
+   * predicates (by priority, then registration), the exact `httpStatus` table,
+   * then `httpStatusRange`, then the fallback.
    */
   function classify(raw: unknown): ErrorCode {
+    const kept = canonicalCodeOf(raw);
+    if (kept !== undefined && Object.hasOwn(map, kept)) return kept;
     for (const { code, match } of matchers) {
       if (match(raw)) return code;
     }

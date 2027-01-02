@@ -48,14 +48,16 @@ Fixed). Entries up to 0.2.1 were written by hand.
   the rules for this from the guide, you can delete them.
 - A 408 is a time-out, also when the error has no text. So is a server that never answers,
   when Node gives up on it.
+- `classify` gives an error made with `create` or `new CanonicalError` its own code back,
+  even if one of your rules matches it. Most of them used to get `internal.unknown`.
 - `httpStatusOf` also reads `statusCode`, and it looks inside the error that the Vercel AI
   library wraps after three tries. Every list now gets that status, including
   `starterPack` and your own.
 - The ready-made lists no longer throw on an error whose fields throw when they are read.
 - `problemFor` no longer gives a failure a 2xx status.
 
-`starterPack` keeps its old rules, so nothing else changes there: the word "timeout" still
-beats the status, and a request you cancelled still counts as timed out.
+`starterPack` keeps its old rules, so no other failure gets a new code there: the word
+"timeout" still beats the status, and a request you cancelled still counts as timed out.
 
 ## [0.5.0](https://github.com/gainratio/errors/compare/v0.4.0...v0.5.0) (2026-11-10)
 

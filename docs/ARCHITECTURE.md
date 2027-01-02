@@ -78,7 +78,12 @@ you actually composed. `src/raw.ts` does all the reading: the status (`.status` 
 `lastError`, where the Vercel AI library puts the real error after three tries, so no
 rule has to. A field that throws when it is read counts as missing.
 
-Four tiers, in this order. The first one that produces a code wins.
+An error this library made already has a code. If that code is on your list, `classify`
+gives it back and runs no rules. It knows such an error by its `code` and `category`, not
+by its class, so one that a second copy of this package made counts too.
+
+For everything else there are four tiers, in this order. The first one that produces a
+code wins.
 
 1. **`match` predicates**, highest `priority` first, registration order within
    a tie.
@@ -289,6 +294,7 @@ vulnerability.
 | The README example, the runnable examples in the API guide, and their pasted output are real | [`test/readme.contract.test.ts`](../test/readme.contract.test.ts) runs each of those files in [`examples/`](../examples) against `src/` and compares the code and the output byte for byte |
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
 | The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
+| An error this library made keeps its code when `classify` meets it again | [`test/own-errors.test.ts`](../test/own-errors.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |
 | The pack table in the API guide matches the packs | [`test/pack-code-sets.test.ts`](../test/pack-code-sets.test.ts) |

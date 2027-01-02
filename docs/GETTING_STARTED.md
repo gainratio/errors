@@ -31,8 +31,8 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  25 passed (25)
-      Tests  645 passed (645)
+ Test Files  26 passed (26)
+      Tests  693 passed (693)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s

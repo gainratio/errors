@@ -454,6 +454,11 @@ A `CanonicalError` carries `code`, `params`, and `category`. Its `.message` is t
 the same searchable text. To show the sentence, call
 `errors.describe(err.code, err.params)`.
 
+You can also pass it to `classify` like any other error, for example in an outer
+`catch`. If its code is on your list, you get that code back, whatever your rules say.
+The one exception is an error that a Web Worker sent with `postMessage`. The browser
+drops its `code`, so send `err.code` and `err.params` instead.
+
 ## Choose your own fallback code
 
 `classify` returns the fallback code when nothing else matches. It is
