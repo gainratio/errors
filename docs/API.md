@@ -123,7 +123,9 @@ Our AI helper is unavailable right now. Please try again later.
 Pass it what went wrong. It looks at the status number, at the error's `name`, `type` and
 `code`, and at the text in its `message` (or in `body`, if that is text). A plain string
 works too. If a server answered with an error status, the ready-made lists go by that, and
-not by the words: a 404 page is `http.not_found`, even if its text says "timeout".
+not by the words: a 404 page is `http.not_found`, even if its text says "timeout". The one
+exception is an account with no credit, because OpenAI and Anthropic send a status that
+means something else.
 
 **Version 0.5.0 and older get some of this wrong.** They say that a request timed out when
 you cancelled it, and when a failed answer has "timeout" in its text. They say that an

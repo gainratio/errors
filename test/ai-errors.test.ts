@@ -158,6 +158,11 @@ const NOT_RECORDED: Failure[] = [
     error: { status: 500, message: "fetch failed" },
   },
   {
+    library: "a server that answered, but could not load its data",
+    happened: "server error",
+    error: { status: 500, message: "Failed to fetch data" },
+  },
+  {
     library: "a server that answered, then gave up",
     happened: "server error",
     error: { status: 500, message: "Request was aborted." },
@@ -169,8 +174,9 @@ const NOT_RECORDED: Failure[] = [
     "Worker terminated",
     "Terminated by signal 9",
     "Fetch failed: 404",
-    "git fetch failed: no such branch",
-    "Your refund request was aborted by the bank",
+    "git fetch failed",
+    "Request was aborted: sign in first",
+    "Your refund request was aborted.",
     "Your credit balance is too low",
   ].map((message) => ({
     library: `your own "${message}"`,

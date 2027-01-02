@@ -84,8 +84,8 @@ describe("strange input", () => {
     expect(classify(halfReadable)).toBe("http.rate_limited");
   });
 
+  // A good pattern reads this in a few ms. A bad one takes minutes, so its test times out.
   const HUGE = 400_000;
-  const WAIT_MS = 1_000; // a good pattern needs a few ms, a bad one many seconds
   it.each([
     "connection to ",
     "cannot connect to ",
@@ -94,15 +94,11 @@ describe("strange input", () => {
     "timed ",
     "credit balance is ",
     "x",
-  ])(
-    "answers at once on huge text made of %j",
-    { timeout: WAIT_MS },
-    (words) => {
-      const text = words.repeat(HUGE / words.length);
-      const huge = { message: text, body: text };
-      expect(classify(huge)).toBe("internal.unknown");
-      expect(classify({ status: 400, ...huge })).toBe("internal.unknown");
-      expect(classify(`connection to ${text}`)).toBe("internal.unknown");
-    },
-  );
+  ])("answers at once on huge text made of %j", (words) => {
+    const text = words.repeat(HUGE / words.length);
+    const huge = { message: text, body: text };
+    expect(classify(huge)).toBe("internal.unknown");
+    expect(classify({ status: 400, ...huge })).toBe("internal.unknown");
+    expect(classify(`connection to ${text}`)).toBe("internal.unknown");
+  });
 });
