@@ -73,19 +73,16 @@ const SHAPES: Readonly<Record<keyof CatalogEntry, Shape>> = {
   },
   priority: {
     wanted: "a number, like 10",
-    isRight: (value) => typeof value === "number",
+    // NaN is neither higher nor lower than a number, so it would mix up the order.
+    isRight: (value) => typeof value === "number" && !Number.isNaN(value),
   },
 };
 
-/** A value as it was written. JSON can't do that for a pattern, a function or a loop. */
-function written(value: unknown): string {
-  if (value instanceof RegExp) return String(value);
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return String(value);
-  }
-}
+/** Text and lists with their quotes and brackets, since those are often what is wrong. */
+const written = (value: unknown): string =>
+  typeof value === "string" || Array.isArray(value)
+    ? JSON.stringify(value)
+    : String(value);
 
 /**
  * Refuse an entry with a wrong field, naming the code and the field. Later it

@@ -51,6 +51,17 @@ describe("describe — default English fallback (no t supplied)", () => {
     );
   });
 
+  // Plain JavaScript such as describe(error.code), for an error that has none.
+  it.each([undefined, null, ""])("says the general thing for %o", (code) => {
+    expect(registry.describe(code as never)).toBe(
+      "Something went wrong. Try again.",
+    );
+    const t: TFunction = (key) => `[${key}]`;
+    expect(registry.describe(code as never, {}, t)).toBe(
+      "[errors.internal.unknown]",
+    );
+  });
+
   it("returns a last-resort string for a code with no registered default", () => {
     const reg = defineErrors({
       "app.bare": { category: "internal" },

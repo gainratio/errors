@@ -75,7 +75,7 @@ export interface CatalogEntry {
   readonly category: Category;
   /**
    * The values this code's sentence may use. Your translation function gets these,
-   * and the ones the English uses, and no others.
+   * the ones the English uses, `count` and `context`, and no others.
    */
   readonly params?: readonly string[];
   /**
@@ -197,7 +197,10 @@ export interface Registry<C extends Catalog = Catalog> {
     options?: ProblemOptions,
   ): ProblemDetails;
 
-  /** Resolve the human text for a code via i18n, falling back to English. */
+  /**
+   * Resolve the human text for a code via i18n, falling back to English. Without a
+   * code, it is the text of the fallback code.
+   */
   describe<K extends keyof C & string>(
     code: K,
     params?: ParamsFor<C, K>,

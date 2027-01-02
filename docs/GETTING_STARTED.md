@@ -34,7 +34,7 @@ Success looks like this at the end of `pnpm gate`:
 
 ```text
  Test Files  28 passed (28)
-      Tests  764 passed (764)
+      Tests  779 passed (779)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s

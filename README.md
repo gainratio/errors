@@ -92,8 +92,8 @@ error messages, write them by hand.
 - It does not read the answer inside a `fetch` response. OpenAI and Anthropic only say
   "no credit" there, so [pass that along too](docs/API.md#openai-or-anthropic-through-plain-fetch).
 - Version 0.5.0 gets some failures wrong: no credit at OpenAI or Anthropic, a `fetch` you
-  cancel, a connection lost in Node, most Vercel AI errors, and any answer that says
-  "timeout". Fixed on `main`, comes with the next version, 0.6.0. Some failures then get a new
+  cancel, a connection `fetch` loses in Node, most Vercel AI errors, and any answer that says
+  "timeout". Fixed on `main`, comes with the next version, 0.6.0. Some then get a new
   code, so check any alert on `http.rate_limited` or `request.timeout`. Until then,
   [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app) fix most of it, with
   [`codeFor`](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#what-you-can-pass-to-classify) for Vercel errors.

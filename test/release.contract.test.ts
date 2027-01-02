@@ -69,41 +69,45 @@ const PAGES = [
     .map((path) => `docs/${path}`),
 ];
 
-/**
- * A remark for people on the version before, with the version that it waits for:
- * "From 0.6.0 on", or "the next version, 0.6.0".
- */
+/** A remark that waits for a version: "From 0.6.0 on", or "the next version, 0.6.0". */
 const REMARK =
   /\bfrom\s+(\d+\.\d+\.\d+)\s+on\b|\bnext\s+version\b(?:,\s+(\d+\.\d+\.\d+))?/gi;
 
 const isNewer = (version: string, than: string): boolean =>
   version.localeCompare(than, "en", { numeric: true }) > 0;
 
-/** The remarks on a page that are wrong once `released` is out. */
-const staleRemarks = (page: string, released: string): string[] =>
-  [...page.matchAll(REMARK)]
+/** What is wrong on a page once `released` is out: those remarks, and older versions. */
+const outOfDate = (page: string, released: string): string[] => [
+  ...[...page.matchAll(REMARK)]
     .filter(([, from, next]) => !isNewer(from ?? next ?? "", released))
-    .map(([words]) => words);
+    .map(([words]) => words),
+  ...(page.match(/\b\d+\.\d+\.\d+\b/g) ?? []).filter((version) =>
+    isNewer(released, version),
+  ),
+];
 
 describe("remarks for people on the version before", () => {
   // npm shows the README that was packed with a version, and nobody can change it
   // later. So the release pull request, which puts the new version in package.json,
   // stays red until the remarks are gone.
   it.each(PAGES)("%s has none that is out of date", (path) => {
-    expect(staleRemarks(read(path), VERSION)).toEqual([]);
+    expect(outOfDate(read(path), VERSION)).toEqual([]);
   });
 
   it.each([
     ["Right from 0.6.0 on.", "0.5.0", []],
     ["Right from 0.6.0\non.", "0.6.0", ["from 0.6.0\non"]],
-    ["Right from 0.6.0 on.", "0.10.0", ["from 0.6.0 on"]],
+    ["Right from 0.6.0 on.", "0.10.0", ["from 0.6.0 on", "0.6.0"]],
     ["See the next version, 0.6.0.", "0.5.0", []],
-    ["See the next version, 0.6.0.", "1.0.0", ["next version, 0.6.0"]],
+    ["See the next version, 0.6.0.", "0.6.0", ["next version, 0.6.0"]],
     ["See the next version.", "0.5.0", ["next version"]],
+    ["## Known problems in 0.5.0", "0.5.0", []],
+    ["## Known problems in 0.5.0", "0.6.0", ["0.5.0"]],
+    ["You need pnpm 11.5.0.", "0.6.0", []],
   ])(
     "reads %j, with %s released, as out of date: %j",
     (page, released, stale) => {
-      expect(staleRemarks(page, released)).toEqual(stale);
+      expect(outOfDate(page, released)).toEqual(stale);
     },
   );
 });

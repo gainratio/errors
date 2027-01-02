@@ -128,9 +128,9 @@ every default-priority rule, including yours. See the
 ## What each pack classifies
 
 *(The tables for `corePack` and `aiPack` are right from 0.6.0 on. In 0.5.0 the word "timeout"
-beats an error status, and the rules for cancelled requests, for lost connections in Node, and
-for OpenAI and Anthropic accounts with no credit are missing. Until you update, you can
-[copy those rules](API.md#known-problems-in-050).)*
+beats an error status, and the rules for cancelled requests, for connections that `fetch`
+loses in Node, and for OpenAI and Anthropic accounts with no credit are missing. Until you
+update, you can [copy those rules](API.md#known-problems-in-050).)*
 
 **`corePack`** (10 codes: `http.unauthorized`, `http.not_found`,
 `http.rate_limited`, `http.server_error`, `net.unreachable`, `request.timeout`,
@@ -148,13 +148,14 @@ for OpenAI and Anthropic accounts with no credit are missing. Until you update, 
 | _(anything else)_                                             | the fallback code   |
 
 Words count only when there is no error status. The dropped-connection rule
-knows the wording of Chrome, Firefox, Safari, Node, and the OpenAI, Anthropic and Vercel
-AI libraries. An app may say "connection error" about its own database, or "fetch
-failed: 404", so those words count only where the libraries put them. One case still
-gets the fallback code: an answer that breaks off midway in Firefox, or in Chrome when
-your app reads it piece by piece, such as a chat reply. They have other words for that,
-such as `"Error in input stream"` and `"network error"`. Safari says "Load failed",
-which the rule knows.
+knows the wording of Chrome, Firefox, Safari, `fetch` in Node, and the OpenAI, Anthropic and
+Vercel AI libraries. An app may say "connection error" about its own database, or "fetch
+failed: 404", so those words count only where the libraries put them. Two cases still get the
+fallback code. One is a connection lost by another client in Node, such as `http.get`, axios
+or got, so add a rule of your own for those. The other is an answer that breaks off midway in
+Firefox, or in Chrome when your app reads it piece by piece, such as a chat reply. They have
+other words for that, such as `"Error in input stream"` and `"network error"`. Safari says
+"Load failed", which the rule knows.
 
 A connection that took too long to open is a time-out. So is a server that never answers,
 when Node gives up on it. Node says so only in the `code` of the error's `cause`, such as
@@ -244,9 +245,10 @@ check. `defineErrors` keeps its old, lenient behaviour: fallback
 ## The values in a sentence
 
 `describe` only uses the values a code declares: the names in its `params`, and the ones in
-its English sentence. It ignores any other. i18next looks for its own settings among the
-values, so a stray `lng` would switch the language, and a stray `defaultValue` would replace
-the English sentence.
+its English sentence. i18next looks for its own settings among the values, so a stray `lng`
+would switch the language, and a stray `defaultValue` would replace the English sentence. That
+is why `describe` ignores any other value, except for `count` and `context`: i18next picks the
+form of a translation by those two.
 
 A declared value that nobody gave becomes `…`, in the English and for your translation
 function. If the sentence ends with that gap after a colon, both go: "A required setting is
@@ -321,7 +323,7 @@ vulnerability.
 | `corePack` and `aiPack` give the right code for errors recorded from the OpenAI, Anthropic and Vercel AI libraries, in either order, and go by an error status whatever the words say | [`test/ai-errors.test.ts`](../test/ai-errors.test.ts) |
 | The functions you copy from the guide are right on what Node's `fetch` really throws, and on the errors we saw in Safari and Firefox | [`test/guide-examples.test.ts`](../test/guide-examples.test.ts) |
 | An error this library made keeps its code when `classify` meets it again | [`test/own-errors.test.ts`](../test/own-errors.test.ts) |
-| A value nobody gave never shows up as `{field}`, in any of the four languages, and i18next never gets a value the code doesn't declare | [`test/sentence-values.test.ts`](../test/sentence-values.test.ts) |
+| A value nobody gave never shows up as `{field}`, in any of the four languages, and i18next gets no value the code doesn't declare, except `count` and `context` | [`test/sentence-values.test.ts`](../test/sentence-values.test.ts) |
 | A list with a wrong field is refused at startup, naming the code and the field | [`test/entry-shape.test.ts`](../test/entry-shape.test.ts) |
 | With the ready-made lists, `classify` always answers, and quickly, even for an object that throws when it is read or a huge error text | [`test/raw.test.ts`](../test/raw.test.ts) |
 | Every built-in code has Spanish, Portuguese, and Hindi, with the same placeholders as the English, and they load in a real i18next | [`test/locales.test.ts`](../test/locales.test.ts) |

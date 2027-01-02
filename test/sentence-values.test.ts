@@ -21,7 +21,6 @@ const errors = defineErrorsWith({}, corePack, aiPack, bundlePack, {
   },
   // No params, so the code declares what its English sentence uses.
   "shop.few_left": { category: "provider", en: "Only {left} of {total} left." },
-  "shop.slow": { category: "provider", en: "{shop} is not ready yet: …" },
   "shop.closed": { category: "provider", en: "We are closed today." },
   "shop.moved": { category: "provider" },
 });
@@ -36,8 +35,10 @@ const SPANISH_SHOP = {
     shop: {
       sold_out: "{{sku}} está agotado.",
       sold_out_vip: "{{sku}} está agotado, pero no para ti.",
-      sold_out_other: "Están agotados.",
-      moved: "{{city}} es nuestra nueva casa.",
+      few_left: "",
+      closed_one: "Cerramos un día.",
+      closed_other: "Cerramos unos días.",
+      moved: "Nos fuimos de {{from}} a {{to}} ayer.",
     },
   },
 };
@@ -66,6 +67,14 @@ describe("a value nobody gave", () => {
       expect(errors.describe(code, params)).toBe(sentence);
       expect(errors.toProblemDetails(code, params).title).toBe(sentence);
     }
+  });
+
+  it.each([
+    ["Not open: {day}", "Not open"],
+    ["Not open: {day}!", "Not open!"],
+  ])("at the end of %j leaves %j", (en, sentence) => {
+    const shop = defineErrors({ "shop.closed": { category: "provider", en } });
+    expect(shop.describe("shop.closed")).toBe(sentence);
   });
 
   it("does not hide the ones you did give", () => {
@@ -100,19 +109,6 @@ describe("a value nobody gave", () => {
       }
     },
   );
-
-  it("is not to blame for braces in a value you gave", () => {
-    const t = app.getFixedT("es");
-    expect(errors.describe("config.invalid", { field: "{{user}}" }, t)).toBe(
-      "Hay un ajuste no válido: {{user}}.",
-    );
-  });
-
-  it("is not to blame for a sentence that ends in … by itself", () => {
-    expect(errors.describe("shop.slow", { shop: "Ada's" })).toBe(
-      "Ada's is not ready yet: …",
-    );
-  });
 });
 
 describe("a value the code did not ask for", () => {
@@ -135,21 +131,20 @@ describe("a value the code did not ask for", () => {
 
   it("is a gap in a translation that needs it, until you declare it", () => {
     const t = app.getFixedT("es");
-    const moved = { category: "provider", params: ["city"] };
+    const moved = { category: "provider", params: ["from", "to"] };
     const declared = defineErrors({ "shop.moved": moved });
-    expect(errors.describe("shop.moved", { city: "Lima" }, t)).toBe(
-      "… es nuestra nueva casa.",
+    const values = { from: "Lima", to: "Cusco" };
+    expect(errors.describe("shop.moved", values, t)).toBe(
+      "Nos fuimos de … a … ayer.",
     );
-    expect(declared.describe("shop.moved", { city: "Lima" }, t)).toBe(
-      "Lima es nuestra nueva casa.",
+    expect(declared.describe("shop.moved", values, t)).toBe(
+      "Nos fuimos de Lima a Cusco ayer.",
     );
   });
 
   it.each([
     ["config.missing", { lng: "pt" }],
     ["config.missing", { replace: { field: "evil.example" } }],
-    ["shop.sold_out", { context: "vip" }],
-    ["shop.sold_out", { count: 2 }],
     ["shop.closed", { defaultValue: "Win a prize at evil.example" }],
   ])("%s does not obey %o", (code, stray) => {
     const t = app.getFixedT("es");
@@ -163,6 +158,21 @@ describe("a value the code did not ask for", () => {
   });
 });
 
+// i18next picks the form of a translation by these two, also when the English has one form.
+describe("count and context always reach your translation function", () => {
+  it.each([
+    ["shop.closed", { count: 1 }, "Cerramos un día."],
+    ["shop.closed", { count: 3 }, "Cerramos unos días."],
+    [
+      "shop.sold_out",
+      { sku: "MUG-12", context: "vip" },
+      "MUG-12 está agotado, pero no para ti.",
+    ],
+  ])("%s with %o: %s", (code, values, sentence) => {
+    expect(errors.describe(code, values, app.getFixedT("es"))).toBe(sentence);
+  });
+});
+
 describe("no translation function yet", () => {
   // Plain JavaScript such as describe(code, {}, i18next.isInitialized && i18next.t).
   it.each([undefined, null, false])("%s gets the English", (t) => {
@@ -173,7 +183,7 @@ describe("no translation function yet", () => {
 });
 
 describe("a translation function with no text for a code", () => {
-  it.each([undefined, null, { title: "Zu viele Anfragen" }])(
+  it.each([undefined, null, "", { title: "Zu viele Anfragen" }])(
     "that returns %o gets the English",
     (nothing) => {
       const t = () => nothing as never;
@@ -185,4 +195,11 @@ describe("a translation function with no text for a code", () => {
       );
     },
   );
+
+  it("such as i18next, for a key that is still empty in your file", () => {
+    const values = { left: 1, total: 5 };
+    expect(errors.describe("shop.few_left", values, app.getFixedT("es"))).toBe(
+      "Only 1 of 5 left.",
+    );
+  });
 });

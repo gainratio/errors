@@ -16,17 +16,16 @@ const listWith = (fields: object) => ({
   [CODE]: { category: "provider", ...fields } as CatalogEntry,
 });
 
+const STATUSES = "a list of whole-number HTTP statuses, like [408]";
 const RANGE = "a lowest and a highest HTTP status, like [500, 599]";
 const RULE = "a function, like (raw) => /timed out/.test(errorTextOf(raw))";
 const NAMES = 'a list of names, like ["field"]';
 const ORDER = "a number, like 10";
 const sentence = () => "Closed for today.";
-/** JSON can't write this one, because it contains itself. */
-const loop: Record<string, unknown> = {};
-loop.self = loop;
 
 describe("a field with the wrong shape is refused", () => {
   it.each<[keyof CatalogEntry, unknown, string, string]>([
+    ["httpStatus", [408, "409"], STATUSES, '[408,"409"]'],
     ["httpStatusRange", 500, RANGE, "500"],
     ["httpStatusRange", [500], RANGE, "[500]"],
     ["httpStatusRange", [500, 599, 600], RANGE, "[500,599,600]"],
@@ -39,19 +38,20 @@ describe("a field with the wrong shape is refused", () => {
     ["params", [1], NAMES, "[1]"],
     ["priority", "high", ORDER, '"high"'],
     ["priority", 1n, ORDER, "1"],
+    ["priority", Number.NaN, ORDER, "NaN"],
     ["en", 5, 'text, like "Try again"', "5"],
     ["en", sentence, 'text, like "Try again"', String(sentence)],
-    ["en", loop, 'text, like "Try again"', "[object Object]"],
+    ["en", { es: "Hoy no" }, 'text, like "Try again"', "[object Object]"],
     ["i18nKey", 5, 'text, like "device.unsupported"', "5"],
     ["category", 5, 'text, like "network"', "5"],
     ["problemType", 5, 'text, like "https://example.com/sold-out"', "5"],
   ])("%s, when it is %o", (field, value, wanted, written) => {
-    const list = listWith({ [field]: value });
+    const list = listWith({ params: ["day"], [field]: value });
     const refusal = new InvalidCatalogEntryError(
       CODE,
       `${field} must be ${wanted}. Got ${written}.`,
     );
-    expect(() => defineErrors(corePack, list)).toThrow(refusal);
+    expect(() => defineErrors(list, corePack)).toThrow(refusal);
     expect(() => defineErrorsWith({}, corePack, list)).toThrow(refusal);
   });
 });

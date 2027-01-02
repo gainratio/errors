@@ -43,7 +43,9 @@ Fixed). Entries up to 0.2.1 were written by hand.
   code's `params`. Until you do, people see `…` in its place.** `describe` now gives your
   translation function only the values a code declares, there or in its English sentence.
   Before, a stray value named `lng` switched the language in i18next, and one named
-  `defaultValue` replaced the English sentence.
+  `defaultValue` replaced the English sentence. `count` and `context` still get through,
+  because i18next picks the form of a translation by them. If you passed `lng` or `ns` on
+  purpose, pass `i18next.getFixedT(lng, ns)` as your translation function instead.
 - A value you leave out shows as `…`, not as `{field}`, and your translation function gets
   `…` for it. If it comes last, after a colon, it disappears: "A required setting is missing:
   {field}." becomes "A required setting is missing."
@@ -51,9 +53,9 @@ Fixed). Entries up to 0.2.1 were written by hand.
 ### Fixed
 
 - These used to get the general code, `internal.unknown`, and now get the right one: an
-  Anthropic account with no credit, a lost connection in Node or in the OpenAI, Anthropic
-  and Vercel AI libraries, and most other errors from the Vercel AI library. If you copied
-  the rules for this from the guide, you can delete them.
+  Anthropic account with no credit, a connection lost by `fetch` in Node or by the OpenAI,
+  Anthropic and Vercel AI libraries, and most other errors from the Vercel AI library. If you
+  copied the rules for this from the guide, you can delete them.
 - A 408 is a time-out, also when the error has no text. So is a server that never answers,
   when Node gives up on it.
 - `classify` gives an error made with `create` or `new CanonicalError` its own code back,
@@ -61,9 +63,13 @@ Fixed). Entries up to 0.2.1 were written by hand.
 - A list with a wrong field, such as `httpStatusRange: 500` or `match: /closed/`, is
   refused when your app starts. The `InvalidCatalogEntryError` names the code and the field.
   Before, only `httpStatus` was checked. A wrong `match` or `en`, for example, crashed later,
-  in `classify` or `describe`. A field that is `null` counts as left out.
-- If your translation function returns nothing for a code, or something other than text,
-  people see the English sentence.
+  in `classify` or `describe`. A field that is `null` counts as left out. **A wrong field that
+  did no harm, such as `priority: "10"`, now stops your app too.**
+- If your translation function returns nothing for a code, an empty text, or something other
+  than text, people see the English sentence. So a key that is still `""` in your translation
+  file no longer leaves the message blank.
+- `describe` without a code, such as `describe(error.code)` for an error that has none, gives
+  the sentence of the fallback code. It used to give back nothing.
 - `httpStatusOf` also reads `statusCode`, and it looks inside the error that the Vercel AI
   library wraps after three tries. Every list now gets that status, including
   `starterPack` and your own.

@@ -267,7 +267,9 @@ function createRegistry<C extends Catalog>(
   }
 
   function describe(code: ErrorCode, params?: Params, t?: Translator): string {
-    return sentenceFor(code, entryOf(code), params, t);
+    // Plain JavaScript such as describe(error.code), for an error that has none.
+    const shown = code || fallbackCode;
+    return sentenceFor(shown, entryOf(shown), params, t);
   }
 
   function toProblemDetails(

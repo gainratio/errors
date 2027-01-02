@@ -57,4 +57,10 @@ describe("problemFor preserves the observed status", () => {
     expect(body.type).toBe("api.multi");
     expect(body.field).toBe("email");
   });
+
+  it("keeps the code of an error this library made", () => {
+    expect(errors.problemFor(errors.create("api.multi")).type).toBe(
+      "api.multi",
+    );
+  });
 });

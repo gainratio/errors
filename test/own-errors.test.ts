@@ -1,5 +1,6 @@
 // An error this library made already says what went wrong. When classify meets it
 // again, say in an outer catch block, it has to give the same code back.
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import {
   aiPack,
@@ -59,6 +60,21 @@ describe("an error this library made keeps its code", () => {
     const error = new copy.CanonicalError("config.missing", "config");
     expect(error).not.toBeInstanceOf(CanonicalError);
     expect(errors.classify(error)).toBe("config.missing");
+  });
+
+  it("when another window made it", () => {
+    const error: unknown = runInNewContext(
+      `Object.assign(new Error(), { code: "config.missing", category: "config" })`,
+    );
+    expect(error).not.toBeInstanceOf(Error);
+    expect(errors.classify(error)).toBe("config.missing");
+  });
+
+  it("after a trip through JSON", () => {
+    const sent: unknown = JSON.parse(
+      JSON.stringify(errors.create("config.missing")),
+    );
+    expect(errors.classify(sent)).toBe("config.missing");
   });
 });
 

@@ -21,6 +21,9 @@ const GAP = "…";
 /** A gap that ends the sentence, and the colon before it. A full stop after it stays. */
 const GAP_AT_END = /\s?: …(?=\p{P}?$)/u;
 
+/** i18next picks the form of a translation by these: one day or many, "he" or "she". */
+const FORM_PICKERS = ["count", "context"];
+
 /** The names a code declares: those in its `params`, and those in its English sentence. */
 function valueNames(entry: CatalogEntry | undefined): string[] {
   const inEnglish = (own(entry, "en") ?? "").matchAll(PLACEHOLDER);
@@ -31,22 +34,18 @@ function valueNames(entry: CatalogEntry | undefined): string[] {
 }
 
 /**
- * A value for each name the code declares, and nothing else. i18next looks for its
- * own settings among the values, so a stray `lng` would switch the language, and a
- * stray `defaultValue` would replace the sentence.
+ * A value for each name the code declares, and the form pickers you gave. No others:
+ * i18next looks for its own settings among the values, so a stray `lng` would switch
+ * the language, and a stray `defaultValue` would replace the sentence.
  */
 function valuesFor(entry: CatalogEntry | undefined, params?: Params): Values {
+  const pickers = FORM_PICKERS.filter(
+    (name) => own(params, name) !== undefined,
+  );
+  const names = [...pickers, ...valueNames(entry)];
   return Object.fromEntries(
-    valueNames(entry).map((name) => [name, own(params, name) ?? GAP]),
+    names.map((name) => [name, own(params, name) ?? GAP]),
   );
-}
-
-/** A gap for each unfilled value, unless the braces may come from a value we did give. */
-function withGaps(text: string, values: Values): string {
-  const hasBraces = Object.values(values).some(
-    (value) => typeof value === "string" && value.includes("{{"),
-  );
-  return hasBraces ? text : text.replace(UNFILLED, GAP);
 }
 
 /** The translator's text, or `undefined` if it has none for this key. */
@@ -59,10 +58,12 @@ function translated(
   // i18next answers a miss with the key itself, and for a namespaced key
   // ("errors:device.unsupported") with the key WITHOUT its namespace. Both are
   // misses: the English is better than a raw key on screen. A translation whose
-  // text is exactly that bare key counts as a miss too.
+  // text is exactly that bare key counts as a miss too, and so does an empty one:
+  // many tools put "" in the file until somebody translates the key.
   const bare = key.slice(key.indexOf(":") + 1);
-  const isMiss = typeof text !== "string" || text === key || text === bare;
-  return isMiss ? undefined : withGaps(text, values);
+  const isMiss =
+    typeof text !== "string" || text === "" || text === key || text === bare;
+  return isMiss ? undefined : text.replace(UNFILLED, GAP);
 }
 
 /** The English sentence with its values, or `undefined` if the code has none. */
@@ -75,12 +76,6 @@ function english(
   );
 }
 
-/** "A setting is missing: …." says no more than "A setting is missing." */
-function withoutGapAtEnd(sentence: string, values: Values): string {
-  const hasGap = Object.values(values).includes(GAP);
-  return hasGap ? sentence.replace(GAP_AT_END, "") : sentence;
-}
-
 /** The sentence for a code: translated, or else in English, or else the code itself. */
 export function sentenceFor(
   code: ErrorCode,
@@ -91,5 +86,6 @@ export function sentenceFor(
   const values = valuesFor(entry, params);
   const key = own(entry, "i18nKey") ?? `errors.${code}`;
   const sentence = translated(key, values, t) ?? english(entry, values) ?? code;
-  return withoutGapAtEnd(sentence, values);
+  // "A setting is missing: …." says no more than "A setting is missing."
+  return sentence.replace(GAP_AT_END, "");
 }

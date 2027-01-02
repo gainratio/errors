@@ -74,7 +74,9 @@ errors.describe("shop.out_of_stock", { sku: "MUG-12" });
 ```
 
 Pass every value the sentence uses. If you leave one out, people see `…` in its place,
-never `{sku}`. *(From 0.6.0 on. In 0.5.0 they see `{sku}`.)*
+never `{sku}`. *(From 0.6.0 on. In 0.5.0 they see `{sku}`.)* The name of a value can only
+have the letters A to Z, small or capital, digits and `_`. So write `{item_name}`, not
+`{item-name}`.
 
 Pass packs as separate arguments (`defineErrorsWith({}, corePack, aiPack)`) to
 get a startup error if two of them define the same code. Spread them into one
@@ -266,9 +268,9 @@ try {
 `describe` calls `t("errors.<code>", params)`, with
 [the values the code declares](#which-values). If that key is not translated
 yet, it falls back to the catalog's English, so a raw key never reaches the
-screen. *(If your `t` returns nothing for such a key, that works from 0.6.0 on.
-With 0.5.0 it has to return the key, as i18next does.)* `t` can be anything
-shaped like `t(key, params)`:
+screen. *(If your `t` returns nothing for such a key, or an empty text, that works
+from 0.6.0 on. With 0.5.0 it has to return the key, as i18next does.)* `t` can be
+anything shaped like `t(key, params)`:
 
 ```ts
 const es: Record<string, string> = {
@@ -373,7 +375,8 @@ placeholders. The package never imports i18next. Any function shaped like
   from `starterPack` keeps its own English wording.
 - **Your own codes.** Add `errors.<code>` keys to your translation files, or set
   `i18nKey` to reuse a key you already have. A key you have not translated yet
-  shows the English sentence, never the raw key.
+  shows the English sentence, never the raw key. *(From 0.6.0 on also if it is still
+  `""` in your file. In 0.5.0 that can leave the message blank.)*
 
 A server that answers in the caller's language passes the translated sentence as
 the `title`. The `type` and every param stay the same, so clients can still
@@ -393,7 +396,8 @@ arrives as `…` too.
 
 Any other value stays out. i18next looks for its own settings among the values, so a stray
 one named `lng` would switch the language, and one named `defaultValue` would replace the
-English sentence.
+English sentence. Two names always get through: `count` and `context`. i18next picks the form
+of a translation by them, such as "one day" or "3 days", even if your English has only one.
 
 *(From 0.6.0 on. Version 0.5.0 passes on every value you give it, and where one is missing,
 people see `{{name}}`.)*
@@ -571,8 +575,8 @@ All of these are fixed on `main`. The fix comes with the next version, 0.6.0.
 
 - **Some failures get the wrong code.** A request you cancelled gets `request.timeout`, and so
   does a failed answer with "timeout" in its text. An OpenAI account with no credit gets
-  `http.rate_limited`. An Anthropic account with no credit, a lost connection in Node, a 408
-  with no text, and most errors from the Vercel AI library get the general code,
+  `http.rate_limited`. An Anthropic account with no credit, a connection that `fetch` loses in
+  Node, a 408 with no text, and most errors from the Vercel AI library get the general code,
   `internal.unknown`.
 
   Until you update, copy [these rules](https://github.com/gainratio/errors/blob/c9b8aca/docs/API.md#fit-it-to-your-app),
@@ -585,8 +589,11 @@ All of these are fixed on `main`. The fix comes with the next version, 0.6.0.
   `err.code` instead.
 - **A value you leave out shows as `{sku}`**, or as `{{sku}}` in a translation. Pass every value
   that the sentence uses.
-- **If your translation function returns nothing for a missing key, the screen stays empty.**
-  Let it return the key, as i18next does.
+- **If your translation function returns nothing for a missing key, or an empty text, the
+  screen stays empty.** Let it return the key, as i18next does. For keys that are still `""`
+  in your file, set `returnEmptyString: false` in i18next.
+- **`describe` without a code gives back nothing**, for example `describe(error.code)` when the
+  error has none. Pass the error to `classify` first.
 - **Your translation function gets every value you pass.** With i18next, one named `lng`
   switches the language, and one named `defaultValue` replaces the English sentence.
 - **A wrong field in a list isn't found when your app starts**, unless it is `httpStatus`.

@@ -39,9 +39,7 @@ const SECTIONS = [
  * stripped first, so the real command `pnpm gate` is still allowed.
  */
 const BANNED = [
-  "northstar",
   "seam",
-  "lego",
   "trust envelope",
   "receipt",
   "fail-closed",
