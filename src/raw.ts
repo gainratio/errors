@@ -52,9 +52,9 @@ export function errorTextOf(raw: unknown): string {
 }
 
 /**
- * The code of an error this library made, or `undefined`. Only ours have both a
- * `code` and a `category`. Going by those, and not by the class, also finds one that
- * a second copy of the library made.
+ * The code of an error this library made, or `undefined`. It goes by the two fields
+ * such an error has, `code` and `category`, and not by its class. So it also knows one
+ * that a second copy of the library made.
  */
 export function canonicalCodeOf(raw: unknown): string | undefined {
   const code = read(raw, "code");

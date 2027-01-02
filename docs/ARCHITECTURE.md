@@ -286,11 +286,11 @@ A param that is dropped from the body can still fill its place in the title.
   at all (no network, no filesystem, no environment access). It only matches the
   values you pass in against the catalog you registered.
 - **What it refuses:** registering the same code twice across fragments throws
-  `DuplicateCodeError`. An entry whose `httpStatus`, `httpStatusRange`, `match`,
-  `params` or `en` has the wrong shape, such as `408` instead of `[408]`, throws
-  `InvalidCatalogEntryError`, naming the code and the field. A configured fallback code
-  missing from your catalog throws `UnregisteredFallbackError`, rather than returning a
-  code your registry cannot describe. All three happen when your app starts.
+  `DuplicateCodeError`. An entry with a field of the wrong shape, such as
+  `httpStatus: 408` instead of `[408]`, throws `InvalidCatalogEntryError`, naming the code
+  and the field. A configured fallback code missing from your catalog throws
+  `UnregisteredFallbackError`, rather than returning a code your registry cannot describe.
+  All three happen when your app starts.
   `toProblemDetails` drops hostile params (see above) instead of putting them on the wire.
 - **What it does not protect:** descriptions are interpolated, not escaped, so
   escape them at the render site if you put them in HTML. Params you pass become

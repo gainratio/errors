@@ -19,8 +19,11 @@ const listWith = (fields: object) => ({
 const RANGE = "a lowest and a highest HTTP status, like [500, 599]";
 const RULE = "a function, like (raw) => /timed out/.test(errorTextOf(raw))";
 const NAMES = 'a list of names, like ["field"]';
-const TEXT = 'text, like "Try again."';
+const ORDER = "a number, like 10";
 const sentence = () => "Closed for today.";
+/** JSON can't write this one, because it contains itself. */
+const loop: Record<string, unknown> = {};
+loop.self = loop;
 
 describe("a field with the wrong shape is refused", () => {
   it.each<[keyof CatalogEntry, unknown, string, string]>([
@@ -34,8 +37,14 @@ describe("a field with the wrong shape is refused", () => {
     ["match", "closed", RULE, '"closed"'],
     ["params", "sku", NAMES, '"sku"'],
     ["params", [1], NAMES, "[1]"],
-    ["en", 5, TEXT, "5"],
-    ["en", sentence, TEXT, String(sentence)],
+    ["priority", "high", ORDER, '"high"'],
+    ["priority", 1n, ORDER, "1"],
+    ["en", 5, 'text, like "Try again"', "5"],
+    ["en", sentence, 'text, like "Try again"', String(sentence)],
+    ["en", loop, 'text, like "Try again"', "[object Object]"],
+    ["i18nKey", 5, 'text, like "device.unsupported"', "5"],
+    ["category", 5, 'text, like "network"', "5"],
+    ["problemType", 5, 'text, like "https://example.com/sold-out"', "5"],
   ])("%s, when it is %o", (field, value, wanted, written) => {
     const list = listWith({ [field]: value });
     const refusal = new InvalidCatalogEntryError(
@@ -56,11 +65,15 @@ describe("a field with the right shape is not", () => {
   });
 
   it.each<keyof CatalogEntry>([
+    "category",
+    "params",
+    "i18nKey",
+    "problemType",
+    "en",
     "httpStatus",
     "httpStatusRange",
     "match",
-    "params",
-    "en",
+    "priority",
   ])("such as no %s, or an undefined or null one", (field) => {
     for (const fields of [{}, { [field]: undefined }, { [field]: null }]) {
       const errors = defineErrorsWith({}, corePack, listWith(fields));

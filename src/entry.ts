@@ -20,7 +20,18 @@ export function own<T extends object, K extends keyof T>(
 
 type Check = (value: unknown) => boolean;
 
+/** What a field has to be: in words, for the message, and as a check. */
+interface Shape {
+  readonly wanted: string;
+  readonly isRight: Check;
+}
+
 const isText: Check = (value) => typeof value === "string";
+
+const textLike = (example: string): Shape => ({
+  wanted: `text, like "${example}"`,
+  isRight: isText,
+});
 
 const isListOf =
   (isItem: Check): Check =>
@@ -38,42 +49,52 @@ function isRange(value: unknown): boolean {
   );
 }
 
-/** The fields that `classify` and `describe` work with, and what each has to be. */
-const SHAPES: ReadonlyArray<
-  readonly [field: keyof CatalogEntry, wanted: string, isRight: Check]
-> = [
-  [
-    "httpStatus",
-    "a list of whole-number HTTP statuses, like [408]",
-    isListOf(Number.isInteger),
-  ],
-  [
-    "httpStatusRange",
-    "a lowest and a highest HTTP status, like [500, 599]",
-    isRange,
-  ],
-  [
-    "match",
-    "a function, like (raw) => /timed out/.test(errorTextOf(raw))",
-    (value) => typeof value === "function",
-  ],
-  ["params", 'a list of names, like ["field"]', isListOf(isText)],
-  ["en", 'text, like "Try again."', isText],
-];
+/** A new field of an entry does not compile until it has a line here. */
+const SHAPES: Readonly<Record<keyof CatalogEntry, Shape>> = {
+  category: textLike("network"),
+  params: {
+    wanted: 'a list of names, like ["field"]',
+    isRight: isListOf(isText),
+  },
+  i18nKey: textLike("device.unsupported"),
+  problemType: textLike("https://example.com/sold-out"),
+  en: textLike("Try again"),
+  httpStatus: {
+    wanted: "a list of whole-number HTTP statuses, like [408]",
+    isRight: isListOf(Number.isInteger),
+  },
+  httpStatusRange: {
+    wanted: "a lowest and a highest HTTP status, like [500, 599]",
+    isRight: isRange,
+  },
+  match: {
+    wanted: "a function, like (raw) => /timed out/.test(errorTextOf(raw))",
+    isRight: (value) => typeof value === "function",
+  },
+  priority: {
+    wanted: "a number, like 10",
+    isRight: (value) => typeof value === "number",
+  },
+};
 
-/** A value as it was written. JSON has no way to write a pattern or a function. */
+/** A value as it was written. JSON can't do that for a pattern, a function or a loop. */
 function written(value: unknown): string {
-  const json = value instanceof RegExp ? undefined : JSON.stringify(value);
-  return json ?? String(value);
+  if (value instanceof RegExp) return String(value);
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
 }
 
 /**
  * Refuse an entry with a wrong field, naming the code and the field. Later it
- * would crash `classify` or `describe` inside a catch block, or never match.
+ * would crash `classify` or `describe` inside a catch block, or quietly give a
+ * wrong answer.
  */
 export function assertEntryShape(code: string, entry: CatalogEntry): void {
-  for (const [field, wanted, isRight] of SHAPES) {
-    const value: unknown = own(entry, field);
+  for (const [field, { wanted, isRight }] of Object.entries(SHAPES)) {
+    const value: unknown = own(entry, field as keyof CatalogEntry);
     if (value === undefined || isRight(value)) continue;
     throw new InvalidCatalogEntryError(
       code,

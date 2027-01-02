@@ -572,7 +572,7 @@ Everything else is your catalog.
 | `starterPack`                                  | const | The original 18 codes, frozen for the repos that vendor them        |
 | `CanonicalError`                               | class | `Error` subclass carrying `{ code, params, category }`              |
 | `DuplicateCodeError`                           | class | Thrown when a code is defined in two fragments                      |
-| `InvalidCatalogEntryError`                     | class | Thrown when an entry's `httpStatus`, `httpStatusRange`, `match`, `params` or `en` has the wrong shape, e.g. `httpStatus: 408` instead of `[408]` |
+| `InvalidCatalogEntryError`                     | class | Thrown when a field of an entry has the wrong shape, e.g. `httpStatus: 408` instead of `[408]` |
 | `errorNameOf` / `errorTextOf` / `httpStatusOf` | fn    | Helpers for writing your own `match` rules                          |
 | `@gainratio/errors/locales/es.json`, `pt.json`, `hi.json` | data | Spanish, Portuguese, and Hindi for every built-in code, as i18next JSON |
 
