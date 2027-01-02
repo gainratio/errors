@@ -30,6 +30,22 @@ const withInner = (raw: unknown): readonly unknown[] => [
   read(raw, "lastError"),
 ];
 
+/**
+ * `withCauses` stops after this many errors, because two can cause each other. The longest
+ * chain the AI libraries throw has three. The Python mirror in edgeproc-core stops here too.
+ */
+const MAX_ERRORS = 10;
+
+/** The failure, then its `cause`, then the cause of that one, and so on. */
+export function* withCauses(raw: unknown): Generator<unknown> {
+  let error = raw;
+  for (let seen = 0; seen < MAX_ERRORS; seen++) {
+    yield error;
+    error = read(error, "cause");
+    if (error === undefined || error === null) return;
+  }
+}
+
 /** The numeric `status` or `statusCode` of a raw failure or the one inside it, or `undefined`. */
 export function httpStatusOf(raw: unknown): number | undefined {
   return withInner(raw)

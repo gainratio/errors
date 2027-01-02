@@ -46,6 +46,20 @@ describe("problemFor preserves the observed status", () => {
     expect(errors.problemFor({ status }).status).toBe(status);
   });
 
+  it("uses the status of the error underneath, if that one gave the code", () => {
+    const outer = new Error("Could not save", { cause: { status: 422 } });
+    expect(errors.problemFor(outer)).toMatchObject({
+      type: "api.multi",
+      status: 422,
+    });
+  });
+
+  it("leaves that status out if the outer error has a code of its own", () => {
+    const cause = { status: 422 };
+    const outer = Object.assign(errors.create("internal.unknown"), { cause });
+    expect(errors.problemFor(outer).status).toBeUndefined();
+  });
+
   it("lets the caller override the observed status", () => {
     expect(errors.problemFor({ status: 422 }, {}, { status: 502 }).status).toBe(
       502,

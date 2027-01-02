@@ -184,7 +184,10 @@ export interface Registry<C extends Catalog = Catalog> {
   has(code: string): boolean;
   /** The entry for a code, or `undefined` — never an inherited `Object.prototype` member. */
   get(code: string): CatalogEntry | undefined;
-  /** Turn a raw transport/LLM failure into a code (this registry's fallback). */
+  /**
+   * Turn a raw transport/LLM failure into a code (this registry's fallback). If
+   * nothing gives the failure itself a code, its `cause` is asked, and so on.
+   */
   classify(raw: unknown): ErrorCode;
 
   /** Classify a raw failure AND serialize it, preserving the observed HTTP

@@ -27,6 +27,14 @@ Fixed). Entries up to 0.2.1 were written by hand.
   If you pass `aiPack` first, the same goes for `ai.provider.rate_limited` and
   `ai.request.timeout`. A cancelled request also moves from the `timeout` category to
   `internal`. A 504 that says "Gateway Timeout" is now `http.server_error`, like any other.
+- **If you wrap an error with `cause`, check your own rules and any alert on
+  `internal.unknown`.** `new Error("Could not load", { cause: error })` used to get that code,
+  so people saw "Something went wrong" where "Add credits" would have helped. Now it gets the
+  code of `error`, whichever lists you use. The outer error still wins if a rule fits it, if it
+  has a status, or if this library made it. So you see `internal.unknown` less often, and
+  `problemFor` gives the status of the error underneath. Every rule is asked about the `cause`
+  too, also those that look for a word such as "timeout". Your own rules can get any value
+  there, not only an `Error`. To keep the general message for an error of yours, give it a rule.
 - If you call OpenAI or Anthropic with plain `fetch`, you only get the new code for "no
   credit" when you pass their answer along.
   [The guide shows how](docs/API.md#openai-or-anthropic-through-plain-fetch).

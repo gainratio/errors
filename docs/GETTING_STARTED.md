@@ -6,7 +6,7 @@ This page is for people who want to change the library itself. It takes you from
 a fresh clone to a passing build and your first change. Every command below
 was run from a fresh clone on macOS with Node 24.16.0 and pnpm 11.5.0 on
 2026-09-25, and the times are from that run. The checks were run again on
-2027-01-01 with Node 24.22.2, and the test counts are from that one.
+2027-01-02 with Node 24, and the test counts are from that one.
 
 ## 1. What you need
 
@@ -33,8 +33,8 @@ pnpm gate                                                        # 6-16s
 Success looks like this at the end of `pnpm gate`:
 
 ```text
- Test Files  28 passed (28)
-      Tests  779 passed (779)
+ Test Files  29 passed (29)
+      Tests  800 passed (800)
 ...
 -------------------|---------|----------|---------|---------|-------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
